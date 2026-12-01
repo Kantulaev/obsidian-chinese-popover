@@ -1,4 +1,4 @@
-import { Notice } from "obsidian";
+import { Notice, Platform } from "obsidian";
 import type ChineseHoverDictPlugin from "./main.ts";
 import { DictEntry, MatchResult } from "./dictionary.ts";
 import { formatPinyin } from "./pinyin.ts";
@@ -103,7 +103,8 @@ export class DictTooltip {
 
     const width = settings.popoverWidth || 330;
     const height = settings.popoverHeight || 165;
-    const blur = settings.blurIntensity ?? 34;
+    const rawBlur = settings.blurIntensity ?? 34;
+    const blur = Platform.isMobile ? Math.min(rawBlur, 14) : rawBlur;
     const fontHanzi = settings.fontSizeHanzi || 21;
     const fontPinyin = settings.fontSizePinyin || 13;
     const fontTrans = settings.fontSizeTranslation || 16;
@@ -1129,12 +1130,16 @@ export class DictTooltip {
     // Rendered dimensions check (use actual element width & height once rendered, with fallback)
     const renderedWidth = this.el.offsetWidth;
     const width = renderedWidth > 40 ? renderedWidth : (settings.popoverWidth || 330);
-    const padding = 10;
+    const padding = Platform.isMobile ? 8 : 10;
+    const bottomPadding = Platform.isPhone ? 62 : padding;
     const offsetDistance = 10;
 
     const win = this.el.win || window;
-    const windowWidth = win.innerWidth;
-    const windowHeight = win.innerHeight;
+    const vp = win.visualViewport;
+    const vpLeft = vp ? vp.offsetLeft : 0;
+    const vpTop = vp ? vp.offsetTop : 0;
+    const windowWidth = vp ? vp.width : win.innerWidth;
+    const windowHeight = vp ? vp.height : win.innerHeight;
 
     const renderedHeight = this.el.offsetHeight;
     const height = renderedHeight > 40 ? renderedHeight : (settings.popoverHeight || 165);
@@ -1173,35 +1178,37 @@ export class DictTooltip {
       }
     } else {
       // Fallback: clamp within viewport
-      if (left + width + padding > windowWidth) {
-        left = windowWidth - width - padding;
+      if (left + width + padding > vpLeft + windowWidth) {
+        left = vpLeft + windowWidth - width - padding;
       }
-      if (left < padding) {
-        left = padding;
+      if (left < vpLeft + padding) {
+        left = vpLeft + padding;
       }
     }
 
-    // Absolute screen safety guard: never go off-screen
-    if (left + width + padding > windowWidth) {
-      left = windowWidth - width - padding;
+    // Absolute screen safety guard: never go off-screen (including visualViewport on mobile)
+    if (left + width + padding > vpLeft + windowWidth) {
+      left = vpLeft + windowWidth - width - padding;
     }
-    if (left < padding) {
-      left = padding;
+    if (left < vpLeft + padding) {
+      left = vpLeft + padding;
     }
 
     // Vertical placement:
     // Primary: strictly below the character glyphs (anchorBottom + offsetDistance).
-    // Regardless of font size or heading level, anchorBottom is below the character box!
     let top = anchorBottom + offsetDistance;
 
-    // If overflowing viewport bottom, flip strictly above the character
-    if (top + height + padding > windowHeight) {
+    // If overflowing viewport bottom (or mobile soft keyboard / bottom bar), flip above the character
+    if (top + height + bottomPadding > vpTop + windowHeight) {
       const flippedTop = anchorTop - height - offsetDistance;
-      if (flippedTop >= padding) {
+      if (flippedTop >= vpTop + padding) {
         top = flippedTop;
       } else {
-        top = Math.max(padding, windowHeight - height - padding);
+        top = Math.max(vpTop + padding, vpTop + windowHeight - height - bottomPadding);
       }
+    }
+    if (top < vpTop + padding) {
+      top = vpTop + padding;
     }
 
     this.el.setCssStyles({
@@ -1277,6 +1284,7 @@ export class DictTooltip {
         this.el.removeClass("ch-dict-is-dragging");
         win.removeEventListener("pointermove", onPointerMove);
         win.removeEventListener("pointerup", onPointerUp);
+        win.removeEventListener("pointercancel", onPointerUp);
         this.cleanupActiveDrag = null;
       };
 
@@ -1284,6 +1292,7 @@ export class DictTooltip {
 
       win.addEventListener("pointermove", onPointerMove);
       win.addEventListener("pointerup", onPointerUp);
+      win.addEventListener("pointercancel", onPointerUp);
     });
   }
 }

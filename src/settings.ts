@@ -201,9 +201,13 @@ interface AppWithSetting extends App {
   };
 }
 
+type SettingsSection = "general" | "appearance" | "study" | "dicts";
+
 export class ChineseDictSettingTab extends PluginSettingTab {
   plugin: ChineseHoverDictPlugin;
   private dictFilterQuery: string = "";
+  private activeSection: SettingsSection = "general";
+  private dictRenderToken: number = 0;
 
   constructor(app: App, plugin: ChineseHoverDictPlugin) {
     super(app, plugin);
@@ -344,6 +348,29 @@ export class ChineseDictSettingTab extends PluginSettingTab {
     });
   }
 
+  private renderSectionTabs(containerEl: HTMLElement): void {
+    const nav = containerEl.createDiv({ cls: "ch-settings-tabs" });
+    const tabs: Array<{ id: SettingsSection; label: string }> = [
+      { id: "general", label: `⚡ ${t("settings.activation_heading")}` },
+      { id: "appearance", label: `🎨 ${t("settings.appearance_heading")}` },
+      { id: "study", label: `📚 ${t("settings.vocab_heading")}` },
+      { id: "dicts", label: `🌐 ${t("settings.dict_packs_title")} (${DICT_PACKS.length})` },
+    ];
+
+    for (const tab of tabs) {
+      const btn = nav.createEl("button", {
+        cls: tab.id === this.activeSection ? "ch-settings-tab is-active" : "ch-settings-tab",
+        text: tab.label,
+        attr: { type: "button" },
+      });
+      btn.addEventListener("click", () => {
+        if (this.activeSection === tab.id) return;
+        this.activeSection = tab.id;
+        this.renderSettings();
+      });
+    }
+  }
+
   private renderSettings(): void {
     const { containerEl } = this;
     containerEl.empty();
@@ -354,9 +381,26 @@ export class ChineseDictSettingTab extends PluginSettingTab {
       `${l.flag} ${l.nativeName} (${l.name})`,
     ]);
 
-    // Top Hero Status & Quick Shortcuts
+    // Top Hero Status & Responsive Section Tabs (keeps DOM lightweight on mobile/tablet)
     this.renderHeroBar(containerEl);
+    this.renderSectionTabs(containerEl);
 
+    if (this.activeSection === "general") {
+      this.renderGeneralSection(containerEl, s, langOptions);
+    } else if (this.activeSection === "appearance") {
+      this.renderAppearanceSection(containerEl, s);
+    } else if (this.activeSection === "study") {
+      this.renderStudySection(containerEl, s);
+    } else {
+      this.renderDictionariesSection(containerEl, s);
+    }
+  }
+
+  private renderGeneralSection(
+    containerEl: HTMLElement,
+    s: ChineseDictSettings,
+    langOptions: Array<[string, string]>
+  ): void {
     // ==========================================
     // 1. САМОЕ ВАЖНОЕ: АКТИВАЦИЯ, ЯЗЫК И РЕЖИМ ЧТЕНИЯ
     // ==========================================
@@ -574,6 +618,10 @@ export class ChineseDictSettingTab extends PluginSettingTab {
     this.addSlider(containerEl, t("settings.speech_speed"), t("settings.speech_speed_desc"), 0.5, 1.4, 0.05, s.speechSpeed, (v) => { s.speechSpeed = v; }, false);
     this.addToggle(containerEl, t("settings.autoplay_audio"), t("settings.autoplay_audio_desc"), s.autoPlayAudio, (v) => { s.autoPlayAudio = v; }, false);
 
+    this.renderResetAndCoursesSection(containerEl);
+  }
+
+  private renderAppearanceSection(containerEl: HTMLElement, s: ChineseDictSettings): void {
     // ==========================================
     // 3. КИТАЙСКАЯ ТИПОГРАФИКА И ШРИФТЫ
     // ==========================================
@@ -735,7 +783,9 @@ export class ChineseDictSettingTab extends PluginSettingTab {
       false
     );
     this.addSlider(containerEl, t("settings.recent_history_limit"), t("settings.recent_history_desc"), 10, 100, 5, s.maxRecentHistory ?? 50, (v) => { s.maxRecentHistory = v; }, false);
+  }
 
+  private renderStudySection(containerEl: HTMLElement, s: ChineseDictSettings): void {
     // ==========================================
     // 5. УЧЁБА, ЛИЧНЫЙ СЛОВАРИК, ЭКСПОРТ И ANKI
     // ==========================================
@@ -860,11 +910,12 @@ export class ChineseDictSettingTab extends PluginSettingTab {
           exportVocabularyFile(this.plugin.vocabulary.getItems(), "pleco");
         })
       );
+  }
 
+  private renderDictionariesSection(containerEl: HTMLElement, s: ChineseDictSettings): void {
     // ==========================================
-    // 6. ОФЛАЙН-СЛОВАРИ И ЯЗЫКОВЫЕ БАЗЫ (ВНИЗУ)
+    // 6. ОФЛАЙН-СЛОВАРИ И ЯЗЫКОВЫЕ БАЗЫ
     // ==========================================
-    containerEl.createDiv({ cls: "ch-dict-settings-spacer" });
     new Setting(containerEl).setName(t("settings.dict_packs_title")).setHeading();
 
     const isFull = this.plugin.dictionary?.isFullDictionaryLoaded?.() ?? false;
@@ -899,9 +950,11 @@ export class ChineseDictSettingTab extends PluginSettingTab {
 
     const packsContainer = containerEl.createDiv({ cls: "ch-dict-packs-container" });
     void this.renderDictPacksCards(packsContainer);
+  }
 
+  private renderResetAndCoursesSection(containerEl: HTMLElement): void {
     // ==========================================
-    // 7. СБРОС НАСТРОЕК И КУРСЫ АВТОРА
+    // СБРОС НАСТРОЕК И КУРСЫ АВТОРА
     // ==========================================
     containerEl.createDiv({ cls: "ch-dict-settings-spacer" });
 
@@ -942,21 +995,28 @@ export class ChineseDictSettingTab extends PluginSettingTab {
   }
 
   private async renderDictPacksCards(containerEl: HTMLElement): Promise<void> {
+    const token = ++this.dictRenderToken;
     containerEl.empty();
     const activePack = this.plugin.settings.activeDictPack || "en";
     const q = this.dictFilterQuery;
 
-    for (const pack of DICT_PACKS) {
-      if (
-        q &&
-        !pack.id.toLowerCase().includes(q) &&
-        !pack.name.toLowerCase().includes(q) &&
-        !pack.nativeName.toLowerCase().includes(q)
-      ) {
-        continue;
-      }
+    const filteredPacks = DICT_PACKS.filter(
+      (pack) =>
+        !q ||
+        pack.id.toLowerCase().includes(q) ||
+        pack.name.toLowerCase().includes(q) ||
+        pack.nativeName.toLowerCase().includes(q)
+    );
 
-      const isInstalled = await this.plugin.dictionary.isPackInstalled(pack.id);
+    // Resolve installation statuses in parallel so mobile/tablet renders in a single pass
+    const installStates = await Promise.all(
+      filteredPacks.map((pack) => this.plugin.dictionary.isPackInstalled(pack.id))
+    );
+    if (token !== this.dictRenderToken) return;
+
+    for (let i = 0; i < filteredPacks.length; i++) {
+      const pack = filteredPacks[i];
+      const isInstalled = installStates[i];
       const isCantoneseAddon = pack.id === "yue";
       const isActive = isCantoneseAddon ? isInstalled : (activePack === pack.id);
 

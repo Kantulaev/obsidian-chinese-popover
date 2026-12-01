@@ -6,7 +6,7 @@ import {
   ViewUpdate,
 } from "@codemirror/view";
 import { EditorSelection, Extension, RangeSetBuilder } from "@codemirror/state";
-import { Editor, MarkdownView, Menu, Notice, Plugin } from "obsidian";
+import { Editor, MarkdownView, Menu, Notice, Platform, Plugin } from "obsidian";
 import { DictionaryManager } from "./dictionary.ts";
 import {
   ChineseDictSettings,
@@ -59,6 +59,9 @@ export default class ChineseHoverDictPlugin extends Plugin {
   private hoverHideTimeout: number | null = null;
   private lastHoverCoords: { x: number; y: number } | null = null;
   private readerStatusBarItem: HTMLElement | null = null;
+  private readerMobileDockEl: HTMLElement | null = null;
+  private lastTouchTimestamp: number = 0;
+  private touchTapStart: { x: number; y: number; time: number } | null = null;
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -98,9 +101,21 @@ export default class ChineseHoverDictPlugin extends Plugin {
 
     this.tooltip = new DictTooltip(this);
 
-    // Register Status Bar item for Reader Mode (visible only when Reader Mode is active)
-    this.readerStatusBarItem = this.addStatusBarItem();
-    this.readerStatusBarItem.addClass("ch-reader-status-bar");
+    // Register Reader Mode corner controls:
+    // - Desktop: bottom-right Obsidian status bar
+    // - Mobile / Tablet: floating bottom-right corner dock (status bar is hidden on phones)
+    if (Platform.isMobile) {
+      this.readerMobileDockEl = createDiv({ cls: "ch-reader-mobile-dock" });
+      document.body.appendChild(this.readerMobileDockEl);
+      this.registerEvent(
+        this.app.workspace.on("active-leaf-change", () => {
+          this.updateReaderStatusBar();
+        })
+      );
+    } else {
+      this.readerStatusBarItem = this.addStatusBarItem();
+      this.readerStatusBarItem.addClass("ch-reader-status-bar");
+    }
     this.updateReaderStatusBar();
 
     // Register Right Sidebar View for Vocabulary
@@ -178,6 +193,56 @@ export default class ChineseHoverDictPlugin extends Plugin {
       this.handleReadingViewMouseMove.bind(this)
     );
 
+    // Touch-friendly tap-to-lookup for Phone & Tablet in Reader Mode (ignores scroll gestures & long presses)
+    this.registerDomEvent(
+      document,
+      "touchstart",
+      (event: TouchEvent) => {
+        this.lastTouchTimestamp = Date.now();
+        if (event.touches.length !== 1) {
+          this.touchTapStart = null;
+          return;
+        }
+        const touch = event.touches[0];
+        this.touchTapStart = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+      },
+      { passive: true }
+    );
+
+    this.registerDomEvent(
+      document,
+      "touchmove",
+      (event: TouchEvent) => {
+        this.lastTouchTimestamp = Date.now();
+        if (!this.touchTapStart || event.touches.length !== 1) {
+          this.touchTapStart = null;
+          return;
+        }
+        const touch = event.touches[0];
+        if (Math.hypot(touch.clientX - this.touchTapStart.x, touch.clientY - this.touchTapStart.y) > 8) {
+          this.touchTapStart = null;
+        }
+      },
+      { passive: true }
+    );
+
+    this.registerDomEvent(
+      document,
+      "touchend",
+      (event: TouchEvent) => {
+        this.lastTouchTimestamp = Date.now();
+        const start = this.touchTapStart;
+        this.touchTapStart = null;
+        if (!start || event.changedTouches.length !== 1) return;
+        if (Date.now() - start.time > 380) return;
+
+        const touch = event.changedTouches[0];
+        if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) return;
+        this.handleReaderTouchTap(touch.clientX, touch.clientY, event.target as HTMLElement | null);
+      },
+      { passive: true }
+    );
+
     // Dismiss popover when mouse leaves the document window (in hover or reader modes)
     this.registerDomEvent(document, "mouseleave", () => {
       this.cancelHoverLookup();
@@ -190,11 +255,12 @@ export default class ChineseHoverDictPlugin extends Plugin {
       }
     });
 
-    // Dismiss popover on click outside ONLY when popover is actually open AND not pinned
-    this.registerDomEvent(document, "mousedown", (event: MouseEvent) => {
+    // Dismiss popover on click/pointer outside ONLY when popover is actually open AND not pinned
+    this.registerDomEvent(document, "pointerdown", (event: PointerEvent) => {
       if (!this.tooltip.getIsOpen() || this.tooltip.getIsPinned()) return;
+      if (event.pointerType === "touch" && this.settings.readerMode) return;
       const target = event.target as HTMLElement | null;
-      if (target && !target.closest(".ch-dict-tooltip")) {
+      if (target && !target.closest(".ch-dict-tooltip, .ch-reader-mobile-dock")) {
         this.tooltip.hide();
       }
     });
@@ -550,6 +616,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
   override onunload(): void {
     this.cancelHoverLookup();
     this.cancelHoverHide();
+    if (this.readerMobileDockEl) {
+      this.readerMobileDockEl.remove();
+      this.readerMobileDockEl = null;
+    }
+    document.body.classList.remove("ch-dict-reader-active", "ch-dict-font-entire-editor");
     if (this.tooltip) {
       this.tooltip.destroy();
     }
@@ -781,6 +852,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
         },
         mousemove: (event: MouseEvent, view: EditorView) => {
           if (!this.settings.enabled) return;
+          if (Date.now() - this.lastTouchTimestamp < 900) return;
           const mode = this.settings.triggerMode;
           const isReader = this.settings.readerMode;
           if (mode !== "hover" && mode !== "hover_modifier" && !isReader) return;
@@ -934,6 +1006,70 @@ export default class ChineseHoverDictPlugin extends Plugin {
     return undefined;
   }
 
+  private verifyPointTarget(
+    clientX: number,
+    clientY: number,
+    rect: TargetRect | undefined,
+    isHover: boolean,
+    isTap: boolean
+  ): boolean {
+    if (!isHover && !isTap) return true;
+    if (this.isPointOverTargetRect(clientX, clientY, rect, isTap ? 12 : 2)) {
+      return true;
+    }
+    if (isHover && this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
+      this.scheduleHoverHide();
+    }
+    return false;
+  }
+
+  /**
+   * Handles single-tap lookup on phones & tablets when Reader Mode is active
+   */
+  private handleReaderTouchTap(
+    clientX: number,
+    clientY: number,
+    target: HTMLElement | null
+  ): void {
+    if (!this.settings.enabled || !this.settings.readerMode || !target) return;
+    if (
+      target.closest(
+        ".ch-dict-tooltip, .ch-reader-mobile-dock, a, button, input, textarea, select, .task-list-item-checkbox, .cm-fold-indicator, .clickable-icon"
+      )
+    ) {
+      return;
+    }
+
+    let matched = false;
+    const editorEl = target.closest(".cm-editor");
+    if (editorEl) {
+      const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+      const cm = (activeView?.editor as CodeMirrorEditor | undefined)?.cm;
+      if (cm && cm.dom.contains(target)) {
+        const bounds = this.getContentBounds(target, cm);
+        matched = this.handleEditorLookup(clientX, clientY, cm, bounds, false, true);
+      }
+    } else {
+      const container = target.closest(".markdown-rendered, .markdown-preview-view");
+      if (container instanceof HTMLElement) {
+        const bounds = this.getContentBounds(target, undefined);
+        matched = this.handleReadingViewLookup(
+          clientX,
+          clientY,
+          container,
+          bounds,
+          undefined,
+          false,
+          true
+        );
+      }
+    }
+
+    if (!matched && this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
+      this.tooltip.hide();
+    }
+  }
+
   /**
    * Handles lookup at exact pixel coordinates in CodeMirror
    */
@@ -942,16 +1078,17 @@ export default class ChineseHoverDictPlugin extends Plugin {
     clientY: number,
     view: EditorView,
     bounds?: ContentBounds,
-    isHover: boolean = false
-  ): void {
+    isHover: boolean = false,
+    isTap: boolean = false
+  ): boolean {
     if (!this.dictionary.isReady()) {
-      if (!isHover) {
+      if (!isHover && !isTap) {
         new Notice("Dictionary is still loading, please wait a moment...", 2000);
       }
-      return;
+      return false;
     }
 
-    // If mouse is inside tooltip, do not trigger and cancel hide
+    // If mouse/tap is inside tooltip, do not trigger and cancel hide
     if (this.tooltip.getIsOpen()) {
       const tooltipEl = this.tooltip.getElement();
       const rect = tooltipEl.getBoundingClientRect();
@@ -963,7 +1100,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       ) {
         this.cancelHoverLookup();
         this.cancelHoverHide();
-        return;
+        return true;
       }
     }
 
@@ -972,7 +1109,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       if (isHover && this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
         this.scheduleHoverHide();
       }
-      return;
+      return false;
     }
 
     const line = view.state.doc.lineAt(pos);
@@ -1017,21 +1154,19 @@ export default class ChineseHoverDictPlugin extends Plugin {
       const matchEnd = line.from + (lineMatch.end ?? (lineOffset + lineMatch.length));
       const targetRect = this.getEditorTargetRect(view, matchStart, matchEnd);
 
-      if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.scheduleHoverHide();
-        }
-        return;
+      if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+        return false;
       }
 
       if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === lineMatch.word) {
         this.cancelHoverHide();
-        return;
+        return true;
       }
 
       this.cancelHoverHide();
       if (
         !isHover &&
+        !isTap &&
         selStart !== undefined &&
         lineMatch.start !== undefined &&
         lineMatch.end !== undefined &&
@@ -1055,7 +1190,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
         context,
         targetRect
       );
-      return;
+      return true;
     }
 
     if (selectedText && this.dictionary.isChinese(selectedText)) {
@@ -1063,16 +1198,13 @@ export default class ChineseHoverDictPlugin extends Plugin {
       const wordTo = selEnd ?? (pos + Array.from(selectedText).length);
       const targetRect = this.getEditorTargetRect(view, wordFrom, wordTo);
 
-      if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.scheduleHoverHide();
-        }
-        return;
+      if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+        return false;
       }
 
       if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === selectedText) {
         this.cancelHoverHide();
-        return;
+        return true;
       }
 
       const directEntries = this.dictionary.getOrSynthesize(selectedText);
@@ -1093,7 +1225,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
           context,
           targetRect
         );
-        return;
+        return true;
       }
 
       const match = this.dictionary.findLongestMatch(
@@ -1117,17 +1249,14 @@ export default class ChineseHoverDictPlugin extends Plugin {
           context,
           targetRect
         );
-        return;
+        return true;
       }
     } else if (selectedText && this.settings.enableReverseLookup) {
       const wordFrom = selStart ?? pos;
       const wordTo = selEnd ?? (pos + selectedText.length);
       const targetRect = this.getEditorTargetRect(view, wordFrom, wordTo);
-      if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.scheduleHoverHide();
-        }
-        return;
+      if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+        return false;
       }
       const rev = this.dictionary.lookupReverse(selectedText, this.settings.reverseLookupLanguage);
       if (rev) {
@@ -1141,11 +1270,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
           context,
           targetRect
         );
-        return;
+        return true;
       }
     }
 
-    // 2. Fallback: if selection is empty (e.g. hover trigger), find word at pos
+    // 2. Fallback: if selection is empty (e.g. hover/tap trigger), find word at pos
     const match = this.dictionary.findWordAtOffset(
       lineText,
       lineOffset,
@@ -1157,20 +1286,17 @@ export default class ChineseHoverDictPlugin extends Plugin {
       const absEnd = match.end !== undefined ? line.from + match.end : (absStart + match.length);
       const targetRect = this.getEditorTargetRect(view, absStart, absEnd);
 
-      if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.scheduleHoverHide();
-        }
-        return;
+      if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+        return false;
       }
 
       if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === match.word) {
         this.cancelHoverHide();
-        return;
+        return true;
       }
 
       this.cancelHoverHide();
-      if (!isHover && absStart !== undefined && absEnd !== undefined) {
+      if (!isHover && !isTap && absStart !== undefined && absEnd !== undefined) {
         // Synchronize editor selection to match the dictionary word exactly on double-click
         view.dispatch({
           selection: { anchor: absStart, head: absEnd },
@@ -1185,7 +1311,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
         context,
         targetRect
       );
-      return;
+      return true;
     } else if (this.settings.enableReverseLookup) {
       const foreignMatch = this.extractForeignWordRangeAtOffset(lineText, lineOffset);
       if (foreignMatch) {
@@ -1194,17 +1320,14 @@ export default class ChineseHoverDictPlugin extends Plugin {
           line.from + foreignMatch.start,
           line.from + foreignMatch.end
         );
-        if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-          if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-            this.scheduleHoverHide();
-          }
-          return;
+        if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+          return false;
         }
         const rev = this.dictionary.lookupReverse(foreignMatch.word, this.settings.reverseLookupLanguage);
         if (rev) {
           if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === rev.word) {
             this.cancelHoverHide();
-            return;
+            return true;
           }
           this.cancelHoverHide();
           this.tooltip.show(
@@ -1216,7 +1339,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
             context,
             targetRect
           );
-          return;
+          return true;
         }
       }
     }
@@ -1225,6 +1348,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     if (isHover && this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
       this.scheduleHoverHide();
     }
+    return false;
   }
 
   /**
@@ -1255,6 +1379,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
    */
   private handleReadingViewMouseMove(event: MouseEvent): void {
     if (!this.settings.enabled) return;
+    if (Date.now() - this.lastTouchTimestamp < 900) return;
     const mode = this.settings.triggerMode;
     const isReader = this.settings.readerMode;
     if (mode !== "hover" && mode !== "hover_modifier" && !isReader) return;
@@ -1307,16 +1432,17 @@ export default class ChineseHoverDictPlugin extends Plugin {
     container: HTMLElement,
     bounds?: ContentBounds,
     event?: MouseEvent,
-    isHover: boolean = false
-  ): void {
+    isHover: boolean = false,
+    isTap: boolean = false
+  ): boolean {
     if (!this.dictionary.isReady()) {
-      if (!isHover) {
+      if (!isHover && !isTap) {
         new Notice("Dictionary is still loading, please wait a moment...", 2000);
       }
-      return;
+      return false;
     }
 
-    // If mouse is inside tooltip, do not trigger and cancel hide
+    // If mouse/tap is inside tooltip, do not trigger and cancel hide
     if (this.tooltip.getIsOpen()) {
       const tooltipEl = this.tooltip.getElement();
       const rect = tooltipEl.getBoundingClientRect();
@@ -1328,7 +1454,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       ) {
         this.cancelHoverLookup();
         this.cancelHoverHide();
-        return;
+        return true;
       }
     }
 
@@ -1355,16 +1481,13 @@ export default class ChineseHoverDictPlugin extends Plugin {
     }
 
     if (selectedText && this.dictionary.isChinese(selectedText)) {
-      if (isHover && !this.isPointOverTargetRect(clientX, clientY, selTargetRect)) {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.scheduleHoverHide();
-        }
-        return;
+      if (!this.verifyPointTarget(clientX, clientY, selTargetRect, isHover, isTap)) {
+        return false;
       }
 
       if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === selectedText) {
         this.cancelHoverHide();
-        return;
+        return true;
       }
 
       // Check if selectedText is part of a longer idiom/proverb in the surrounding text node
@@ -1387,7 +1510,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
             undefined,
             selTargetRect
           );
-          return;
+          return true;
         }
       }
 
@@ -1407,7 +1530,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
           undefined,
           selTargetRect
         );
-        return;
+        return true;
       }
 
       const match = this.dictionary.findLongestMatch(
@@ -1429,14 +1552,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
           undefined,
           selTargetRect
         );
-        return;
+        return true;
       }
     } else if (selectedText && this.settings.enableReverseLookup) {
-      if (isHover && !this.isPointOverTargetRect(clientX, clientY, selTargetRect)) {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.scheduleHoverHide();
-        }
-        return;
+      if (!this.verifyPointTarget(clientX, clientY, selTargetRect, isHover, isTap)) {
+        return false;
       }
       const rev = this.dictionary.lookupReverse(selectedText, this.settings.reverseLookupLanguage);
       if (rev) {
@@ -1450,7 +1570,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
           undefined,
           selTargetRect
         );
-        return;
+        return true;
       }
     }
 
@@ -1476,7 +1596,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       if (isHover && this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
         this.scheduleHoverHide();
       }
-      return;
+      return false;
     }
 
     const textNode = range.startContainer as Text;
@@ -1493,39 +1613,38 @@ export default class ChineseHoverDictPlugin extends Plugin {
       if (cantoMatch && cantoMatch.start !== undefined && cantoMatch.end !== undefined) {
         const targetRect = this.getReadingViewTargetRect(textNode, cantoMatch.start, cantoMatch.end);
 
-        if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-          if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-            this.scheduleHoverHide();
-          }
-          return;
+        if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+          return false;
         }
 
         if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === cantoMatch.word) {
           this.cancelHoverHide();
-          return;
+          return true;
         }
 
-        try {
-          const sel = (textNode.parentElement?.win || window).getSelection();
-          if (sel) {
-            const wordRange = document.createRange();
-            wordRange.setStart(textNode, cantoMatch.start);
-            wordRange.setEnd(textNode, cantoMatch.end);
-            sel.removeAllRanges();
-            sel.addRange(wordRange);
+        if (!isTap) {
+          try {
+            const sel = (textNode.parentElement?.win || window).getSelection();
+            if (sel) {
+              const wordRange = document.createRange();
+              wordRange.setStart(textNode, cantoMatch.start);
+              wordRange.setEnd(textNode, cantoMatch.end);
+              sel.removeAllRanges();
+              sel.addRange(wordRange);
+            }
+            if (event) {
+              event.preventDefault();
+            }
+          } catch {
+            // ignore
           }
-          if (event) {
-            event.preventDefault();
-          }
-        } catch {
-          // ignore
         }
         const context = this.settings.autoSaveContextSentence
           ? this.extractContextSentence(fullText, offset)
           : undefined;
         this.cancelHoverHide();
         this.tooltip.show(cantoMatch, clientX, clientY, this.settings, resolvedBounds, context, targetRect);
-        return;
+        return true;
       }
     }
 
@@ -1540,16 +1659,13 @@ export default class ChineseHoverDictPlugin extends Plugin {
       const wordEnd = match.end ?? (offset + match.length);
       const targetRect = this.getReadingViewTargetRect(textNode, wordStart, wordEnd);
 
-      if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.scheduleHoverHide();
-        }
-        return;
+      if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+        return false;
       }
 
       if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === match.word) {
         this.cancelHoverHide();
-        return;
+        return true;
       }
 
       const context = this.settings.autoSaveContextSentence
@@ -1557,22 +1673,19 @@ export default class ChineseHoverDictPlugin extends Plugin {
         : undefined;
       this.cancelHoverHide();
       this.tooltip.show(match, clientX, clientY, this.settings, resolvedBounds, context, targetRect);
-      return;
+      return true;
     } else if (this.settings.enableReverseLookup) {
       const foreignMatch = this.extractForeignWordRangeAtOffset(fullText, offset);
       if (foreignMatch) {
         const targetRect = this.getReadingViewTargetRect(textNode, foreignMatch.start, foreignMatch.end);
-        if (isHover && !this.isPointOverTargetRect(clientX, clientY, targetRect)) {
-          if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-            this.scheduleHoverHide();
-          }
-          return;
+        if (!this.verifyPointTarget(clientX, clientY, targetRect, isHover, isTap)) {
+          return false;
         }
         const rev = this.dictionary.lookupReverse(foreignMatch.word, this.settings.reverseLookupLanguage);
         if (rev) {
           if (this.tooltip.getIsOpen() && this.tooltip.getCurrentWord() === rev.word) {
             this.cancelHoverHide();
-            return;
+            return true;
           }
           const context = this.settings.autoSaveContextSentence
             ? this.extractContextSentence(fullText, offset)
@@ -1587,7 +1700,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
             context,
             targetRect
           );
-          return;
+          return true;
         }
       }
     }
@@ -1596,10 +1709,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
     if (isHover && this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
       this.scheduleHoverHide();
     }
+    return false;
   }
 
   /**
-   * Debounced hover scheduler
+   * Debounced hover scheduler (200ms delay in Reader Mode on desktop mouse hover)
    */
   private scheduleHoverLookup(
     x: number,
@@ -1647,13 +1761,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
       }
     };
 
-    // Instant 0ms lookup in Reader Mode; configurable delay otherwise
-    if (this.settings.readerMode) {
-      runLookup();
-      return;
-    }
+    const delayMs = this.settings.readerMode
+      ? 200
+      : Math.max(50, this.settings.hoverDelayMs || 300);
 
-    this.hoverTimeout = window.setTimeout(runLookup, this.settings.hoverDelayMs || 300);
+    this.hoverTimeout = window.setTimeout(runLookup, delayMs);
   }
 
   public scheduleHoverHide(delayMs: number = 250): void {
@@ -2128,14 +2240,18 @@ export default class ChineseHoverDictPlugin extends Plugin {
   /**
    * Checks if cursor coordinates are strictly over the target word bounding box (2px subpixel tolerance)
    */
-  private isPointOverTargetRect(clientX: number, clientY: number, rect?: TargetRect): boolean {
+  private isPointOverTargetRect(
+    clientX: number,
+    clientY: number,
+    rect?: TargetRect,
+    margin: number = 2
+  ): boolean {
     if (!rect) return true;
-    const MARGIN = 2;
     return (
-      clientX >= rect.left - MARGIN &&
-      clientX <= rect.right + MARGIN &&
-      clientY >= rect.top - MARGIN &&
-      clientY <= rect.bottom + MARGIN
+      clientX >= rect.left - margin &&
+      clientX <= rect.right + margin &&
+      clientY >= rect.top - margin &&
+      clientY <= rect.bottom + margin
     );
   }
 
@@ -2189,19 +2305,14 @@ export default class ChineseHoverDictPlugin extends Plugin {
   }
 
   /**
-   * Updates status bar Reader Mode controls:
-   * - Normal mode: compact icon only (no text) to toggle Reader Mode on
-   * - Reader Mode: active icon + Chinese font size and font preset controls
+   * Renders Reader Mode controls inside the target bar (desktop status bar or mobile floating dock)
    */
-  public updateReaderStatusBar(): void {
-    if (!this.readerStatusBarItem) return;
-    this.readerStatusBarItem.empty();
-    this.readerStatusBarItem.removeClass("ch-reader-status-hidden");
-
+  private renderReaderControls(containerEl: HTMLElement): void {
+    containerEl.empty();
     const isReader = this.settings.readerMode;
-    this.readerStatusBarItem.toggleClass("ch-dict-status-reader-active", isReader);
+    containerEl.toggleClass("ch-dict-status-reader-active", isReader);
 
-    const iconBtn = this.readerStatusBarItem.createEl("button", {
+    const iconBtn = containerEl.createEl("button", {
       cls: isReader ? "ch-reader-sb-icon is-active" : "ch-reader-sb-icon",
       text: "🏮",
       attr: {
@@ -2221,7 +2332,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       return;
     }
 
-    const decBtn = this.readerStatusBarItem.createEl("button", {
+    const decBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-btn",
       text: "A−",
       attr: { type: "button", title: "Уменьшить размер китайских иероглифов" },
@@ -2232,7 +2343,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     });
 
     const scale = Math.min(220, Math.max(80, Math.round(this.settings.readerModeFontScale ?? 100)));
-    const scaleBtn = this.readerStatusBarItem.createEl("button", {
+    const scaleBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-scale",
       text: `${scale}%`,
       attr: { type: "button", title: "Сбросить размер китайского шрифта (100%)" },
@@ -2242,7 +2353,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       void this.adjustReaderFontScale("reset");
     });
 
-    const incBtn = this.readerStatusBarItem.createEl("button", {
+    const incBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-btn",
       text: "A+",
       attr: { type: "button", title: "Увеличить размер китайских иероглифов" },
@@ -2258,7 +2369,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
         ? this.settings.readerModeCustomFont.trim()
         : CHINESE_FONT_SHORT_LABELS[activePreset] || "Обычный";
 
-    const fontBtn = this.readerStatusBarItem.createEl("button", {
+    const fontBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-font",
       text: `${fontLabel} ▾`,
       attr: { type: "button", title: "Выбрать вид китайского шрифта для режима чтения" },
@@ -2281,6 +2392,26 @@ export default class ChineseHoverDictPlugin extends Plugin {
       }
       menu.showAtMouseEvent(e);
     });
+  }
+
+  /**
+   * Updates Reader Mode corner controls on Desktop Status Bar and Mobile/Tablet Floating Dock
+   */
+  public updateReaderStatusBar(): void {
+    if (this.readerStatusBarItem) {
+      this.readerStatusBarItem.removeClass("ch-reader-status-hidden");
+      this.renderReaderControls(this.readerStatusBarItem);
+    }
+
+    if (this.readerMobileDockEl) {
+      const hasMarkdownNote = Boolean(this.app.workspace.getActiveViewOfType(MarkdownView));
+      this.readerMobileDockEl.toggleClass("is-hidden", !hasMarkdownNote);
+      if (hasMarkdownNote) {
+        this.renderReaderControls(this.readerMobileDockEl);
+      } else {
+        this.readerMobileDockEl.empty();
+      }
+    }
   }
 
   private async adjustReaderFontScale(deltaOrReset: number | "reset"): Promise<void> {

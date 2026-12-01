@@ -2138,6 +2138,7 @@ rt {
 .ch-dict-drag-handle {
   cursor: grab;
   user-select: none;
+  touch-action: none;
 }
 
 body.ch-dict-is-dragging,
@@ -2634,13 +2635,12 @@ a.ch-dict-channel-card,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
   box-sizing: border-box;
 }
 
@@ -2841,4 +2841,232 @@ a.ch-dict-channel-card,
 
 .ch-settings-hero-btn:active {
   transform: scale(0.96);
+}
+
+/* ========================================================= */
+/* SETTINGS SECTION TABS                                     */
+/* ========================================================= */
+.ch-settings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.ch-settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ch-settings-tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ch-settings-tab:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.ch-settings-tab.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+/* ========================================================= */
+/* MOBILE & TABLET FLOATING READER DOCK (BOTTOM-RIGHT)       */
+/* ========================================================= */
+.ch-reader-mobile-dock {
+  position: fixed;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 58px);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.is-tablet .ch-reader-mobile-dock {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  right: 16px;
+}
+
+.ch-reader-mobile-dock.is-hidden,
+body:has(.modal-container) .ch-reader-mobile-dock,
+body:has(.menu) .ch-reader-mobile-dock.is-hidden {
+  display: none !important;
+}
+
+.ch-reader-mobile-dock .ch-reader-sb-icon,
+.ch-reader-mobile-dock .ch-reader-sb-btn,
+.ch-reader-mobile-dock .ch-reader-sb-scale,
+.ch-reader-mobile-dock .ch-reader-sb-font {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9999px;
+  font-size: 12px;
+}
+
+.ch-reader-mobile-dock .ch-reader-sb-icon {
+  min-width: 30px;
+  padding: 0 7px;
+  font-size: 15px;
+}
+
+/* ========================================================= */
+/* PHONE & TABLET RESPONSIVE OPTIMIZATIONS                   */
+/* ========================================================= */
+.is-mobile .ch-dict-tooltip {
+  backdrop-filter: blur(var(--ch-dict-blur, 14px));
+  -webkit-backdrop-filter: blur(var(--ch-dict-blur, 14px));
+  max-height: min(62vh, 480px);
+}
+
+.is-mobile .ch-dict-drag-grabber {
+  width: 44px;
+  height: 5px;
+  margin-bottom: 8px;
+  touch-action: none;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .ch-dict-glass-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: 14px;
+  }
+
+  .ch-dict-decomp-chip {
+    padding: 5px 10px;
+    min-height: 34px;
+  }
+
+  .ch-dict-reverse-chip {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .ch-vocab-tab-btn {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+
+  .ch-settings-hero {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .ch-settings-hero-info {
+    min-width: 0;
+  }
+
+  .ch-settings-hero-actions {
+    width: 100%;
+  }
+
+  .ch-settings-hero-btn {
+    flex: 1 1 0;
+    min-height: 36px;
+    text-align: center;
+  }
+
+  .ch-dict-pack-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+
+  .ch-dict-pack-left {
+    gap: 10px;
+  }
+
+  .ch-dict-pack-title-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ch-dict-pack-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .ch-dict-pack-btn {
+    min-height: 36px;
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+
+  .ch-analyzer-summary {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .ch-worksheet-modal {
+    padding: 10px;
+  }
+
+  .ch-worksheet-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ch-worksheet-info {
+    width: 100%;
+    padding-right: 0;
+  }
+
+  .ch-worksheet-cells {
+    flex-wrap: wrap;
+  }
+
+  .ch-dict-channel-card {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .ch-dict-tooltip {
+    min-width: min(300px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    padding: 10px 12px;
+    border-radius: 16px;
+  }
+
+  .ch-settings-tab {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
 }

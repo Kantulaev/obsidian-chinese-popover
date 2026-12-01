@@ -748,7 +748,6 @@ export class ChineseDictSettingTab extends PluginSettingTab {
       (val) => { s.textColorPreset = val as TextColorPreset; }
     );
 
-    this.addSlider(containerEl, t("settings.blur_intensity"), t("settings.blur_desc"), 0, 60, 2, s.blurIntensity, (v) => { s.blurIntensity = v; });
     this.addSlider(containerEl, t("settings.popover_width"), t("settings.popover_width_desc"), 280, 520, 10, s.popoverWidth, (v) => { s.popoverWidth = v; });
     this.addSlider(containerEl, t("settings.popover_height"), t("settings.popover_height_desc"), 130, 250, 5, s.popoverHeight, (v) => { s.popoverHeight = v; });
     this.addSlider(containerEl, t("settings.font_size_hanzi"), t("settings.font_size_hanzi_desc"), 14, 32, 1, s.fontSizeHanzi, (v) => { s.fontSizeHanzi = v; });

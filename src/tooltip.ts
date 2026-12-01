@@ -103,8 +103,6 @@ export class DictTooltip {
 
     const width = settings.popoverWidth || 330;
     const height = settings.popoverHeight || 165;
-    const rawBlur = settings.blurIntensity ?? 34;
-    const blur = Platform.isMobile ? Math.min(rawBlur, 14) : rawBlur;
     const fontHanzi = settings.fontSizeHanzi || 21;
     const fontPinyin = settings.fontSizePinyin || 13;
     const fontTrans = settings.fontSizeTranslation || 16;
@@ -112,14 +110,13 @@ export class DictTooltip {
     const colorPreset = settings.textColorPreset || "white";
     const resizable = settings.enableResizablePopover ?? true;
 
-    const sig = `${width}|${height}|${blur}|${fontHanzi}|${fontPinyin}|${fontTrans}|${fontFamily}|${theme}|${colorPreset}|${resizable}`;
+    const sig = `${width}|${height}|${fontHanzi}|${fontPinyin}|${fontTrans}|${fontFamily}|${theme}|${colorPreset}|${resizable}`;
     if (sig === this.lastStyleSignature) return;
     this.lastStyleSignature = sig;
 
     this.el.setCssProps({
       "--ch-dict-width": `${width}px`,
       "--ch-dict-height": `${height}px`,
-      "--ch-dict-blur": `${blur}px`,
       "--ch-dict-font-hanzi": `${fontHanzi}px`,
       "--ch-dict-font-pinyin": `${fontPinyin}px`,
       "--ch-dict-font-translation": `${fontTrans}px`,

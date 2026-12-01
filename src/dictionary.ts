@@ -10,7 +10,7 @@ import {
   buildDictMirrorUrls,
   MULTILANG_CORE_VOCAB,
 } from "./dict-packs.ts";
-import { HAN_CHAR_RE } from "./utils.ts";
+import { countCodePoints, HAN_CHAR_RE } from "./utils.ts";
 import { getRussianDefinitions } from "./russian-dict.ts";
 import { getActiveLanguage } from "./i18n/index.ts";
 import {
@@ -1133,7 +1133,7 @@ export class DictionaryManager {
             return {
               word: cand,
               entries: this.data[cand] || [],
-              length: Array.from(cand).length,
+              length: countCodePoints(cand),
               start: s,
               end: e,
             };
@@ -1194,6 +1194,7 @@ export class DictionaryManager {
       if (start > 0 && this.isTrailingSurrogate(fullText, start)) continue;
       const maxCandidateLen = Math.min(fullText.length - start, maxLen * 2);
       for (let len = maxCandidateLen; len >= 1; len--) {
+        if (bestMatch && len <= bestMatch.length) break;
         const end = start + len;
         if (end < fullText.length && this.isTrailingSurrogate(fullText, end)) continue;
         if (offset >= start && offset < end) {
@@ -1209,12 +1210,14 @@ export class DictionaryManager {
           }
           entries = this.ensureSorted(candidate, entries);
           if (entries && entries.length > 0) {
-            const charCount = Array.from(candidate).length;
+            const charCount = countCodePoints(candidate);
             if (charCount <= maxLen && (!bestMatch || charCount > bestMatch.length)) {
               bestMatch = { word: candidate, entries, length: charCount, start, end };
               bestStart = start;
               bestEnd = end;
             }
+            // Shorter slices starting at the same `start` cannot have more characters
+            break;
           }
         }
       }

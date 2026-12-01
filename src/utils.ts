@@ -10,6 +10,20 @@ export const HAN_CHAR_RE = /\p{Script=Han}/u;
 export const HAN_RUN_GLOBAL_RE = /\p{Script=Han}+/gu;
 
 /**
+ * Counts Unicode code points in a string without allocating an Array via Array.from().
+ */
+export function countCodePoints(text: string): number {
+  let count = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0xdc00 || code > 0xdfff || i === 0) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
  * Triggers a browser download for a UTF-8 text file and revokes the object URL immediately.
  */
 export function downloadTextFile(

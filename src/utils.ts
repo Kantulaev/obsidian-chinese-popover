@@ -2,7 +2,7 @@ import { Notice } from "obsidian";
 import { formatPinyin } from "./pinyin.ts";
 import { generateAnkiTsv } from "./anki.ts";
 import { generatePlecoFlashcards } from "./pleco.ts";
-import type { VocabularyItem } from "./vocabulary.ts";
+import { getLocalDateString, type VocabularyItem } from "./vocabulary.ts";
 import type { ChineseDialect, PhoneticDisplay } from "./settings.ts";
 
 /** Pre-compiled regex matching one or more Chinese Hanzi characters */
@@ -24,7 +24,8 @@ export function countCodePoints(text: string): number {
 }
 
 /**
- * Triggers a browser download for a UTF-8 text file and revokes the object URL immediately.
+ * Triggers a browser download for a UTF-8 text file.
+ * The object URL is revoked after a short delay so mobile WebKit can start the download.
  */
 export function downloadTextFile(
   filename: string,
@@ -33,12 +34,19 @@ export function downloadTextFile(
 ): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
-  const link = createEl("a", {
-    href: url,
-    attr: { download: filename },
-  });
+  const doc = typeof activeDocument !== "undefined" ? activeDocument : document;
+  const link = doc.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  // The link must be in the DOM for Firefox/Safari (Obsidian iOS) to start the download
+  doc.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  // Revoking immediately can cancel the download on iOS/WebKit
+  window.setTimeout(() => {
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, 1000);
 }
 
 /**
@@ -54,7 +62,7 @@ export function exportVocabularyFile(
     return false;
   }
 
-  const dateTag = new Date().toISOString().slice(0, 10);
+  const dateTag = getLocalDateString();
   if (format === "anki") {
     const tsv = generateAnkiTsv(items);
     downloadTextFile(

@@ -47,6 +47,13 @@ export class DictTooltip {
   private plugin: ChineseHoverDictPlugin | null = null;
   private lastStyleSignature: string = "";
 
+  /** Keeps a visible popover inside the viewport after rotation / keyboard resize. */
+  private readonly handleViewportChange = (): void => {
+    if (this.isVisible) {
+      this.adjustPopoverBoundsAfterExpand();
+    }
+  };
+
   constructor(plugin?: ChineseHoverDictPlugin) {
     this.plugin = plugin ?? null;
     this.el = createDiv({ cls: "ch-dict-tooltip" });
@@ -75,6 +82,9 @@ export class DictTooltip {
     });
 
     document.body.appendChild(this.el);
+    const win = this.el.win || window;
+    win.addEventListener("resize", this.handleViewportChange);
+    win.visualViewport?.addEventListener("resize", this.handleViewportChange);
   }
 
   getElement(): HTMLElement {
@@ -224,7 +234,9 @@ export class DictTooltip {
     }
 
     const allDefs = entries.flatMap((e) => e.definitions);
-    const groups = groupDefinitionsByPos(finalDefs, word, allDefs, targetLang, maxCount);
+    // "both" is not a real language: classify/group using the active UI language
+    const groupLang = targetLang === "both" ? getActiveLanguage() : targetLang;
+    const groups = groupDefinitionsByPos(finalDefs, word, allDefs, groupLang, maxCount);
 
     return groups
       .map((g) => `${g.posLabel ? `[${g.posLabel}] ` : ""}${g.items.join(", ")}`)
@@ -252,7 +264,7 @@ export class DictTooltip {
     // Record in Recent Lookups History
     if (this.plugin?.history) {
       void this.plugin.history.add(match);
-      this.plugin.refreshVocabularyViews();
+      this.plugin.refreshVocabularyHistoryViews();
     }
 
     // Always reset any manual resize dimensions so each word opens at optimal auto-fit size
@@ -278,6 +290,8 @@ export class DictTooltip {
     if (!this.isVisible || !this.currentMatch) return;
     this.applyDynamicStyles(settings);
     this.render(this.currentMatch, settings, this.currentContextSentence);
+    // Width / font-size settings may have pushed the card out of the viewport
+    this.adjustPopoverBoundsAfterExpand();
   }
 
   /**
@@ -695,11 +709,13 @@ export class DictTooltip {
       finalDefs = rawEnglishDefs.slice(0, settings.maxDefinitions || 6);
     }
     const allDefs = match.entries.flatMap((e) => e.definitions);
+    // "both" is not a real language: classify/group using the active UI language
+    const posLang = transLang === "both" ? getActiveLanguage() : transLang;
     const posGroups = groupDefinitionsByPos(
       finalDefs,
       match.word,
       allDefs,
-      transLang,
+      posLang,
       settings.maxDefinitions || 6
     );
 
@@ -760,7 +776,8 @@ export class DictTooltip {
         const decompRow = mainCard.createDiv({ cls: "ch-dict-decomp-row" });
         let activeChar: string | null = null;
         let decompDrawer: HTMLElement | null = null;
-        const chipElements = new Map<string, HTMLElement>();
+        // A word may repeat the same character (e.g. 谢谢): keep every chip per character
+        const chipElements = new Map<string, HTMLElement[]>();
         const targetLang = !settings.translationLanguage || settings.translationLanguage === "auto"
           ? getActiveLanguage()
           : (settings.translationLanguage === "both" ? getActiveLanguage() : settings.translationLanguage);
@@ -774,17 +791,19 @@ export class DictTooltip {
           if (activeChar === targetChar) {
             // Clicking same character collapses drawer
             activeChar = null;
-            chipElements.forEach((el) => el.removeClass("is-active"));
+            chipElements.forEach((els) => els.forEach((el) => el.removeClass("is-active")));
             this.adjustPopoverBoundsAfterExpand();
             return;
           }
 
           activeChar = targetChar;
-          chipElements.forEach((el, c) => {
-            if (c === targetChar) {
-              el.addClass("is-active");
-            } else {
-              el.removeClass("is-active");
+          chipElements.forEach((els, c) => {
+            for (const el of els) {
+              if (c === targetChar) {
+                el.addClass("is-active");
+              } else {
+                el.removeClass("is-active");
+              }
             }
           });
 
@@ -890,7 +909,9 @@ export class DictTooltip {
                 "aria-label": `${char}: ${t("tooltip.components")}`,
               },
             });
-            chipElements.set(char, chip);
+            const prevChips = chipElements.get(char);
+            if (prevChips) prevChips.push(chip);
+            else chipElements.set(char, [chip]);
 
             chip.createSpan({ cls: "ch-dict-decomp-char", text: char });
             chip.createSpan({ cls: "ch-dict-decomp-phon", text: phon });
@@ -926,29 +947,32 @@ export class DictTooltip {
     win.requestAnimationFrame(() => {
       if (!this.isVisible || !this.el.isConnected) return;
       const rect = this.el.getBoundingClientRect();
-      const winW = win.innerWidth;
-      const winH = win.innerHeight;
+      const vp = win.visualViewport;
+      const vpLeft = vp ? vp.offsetLeft : 0;
+      const vpTop = vp ? vp.offsetTop : 0;
+      const winW = vp ? vp.width : win.innerWidth;
+      const winH = vp ? vp.height : win.innerHeight;
       const padding = 12;
 
       let currentTop = rect.top;
       let currentLeft = rect.left;
 
       // Vertical adjustment (Up/Down)
-      if (rect.bottom > winH - padding) {
-        const overflow = rect.bottom - (winH - padding);
-        currentTop = Math.max(padding, currentTop - overflow);
+      if (rect.bottom > vpTop + winH - padding) {
+        const overflow = rect.bottom - (vpTop + winH - padding);
+        currentTop = Math.max(vpTop + padding, currentTop - overflow);
       }
-      if (currentTop < padding) {
-        currentTop = padding;
+      if (currentTop < vpTop + padding) {
+        currentTop = vpTop + padding;
       }
 
       // Horizontal adjustment (Left/Right)
-      if (rect.right > winW - padding) {
-        const overflow = rect.right - (winW - padding);
-        currentLeft = Math.max(padding, currentLeft - overflow);
+      if (rect.right > vpLeft + winW - padding) {
+        const overflow = rect.right - (vpLeft + winW - padding);
+        currentLeft = Math.max(vpLeft + padding, currentLeft - overflow);
       }
-      if (currentLeft < padding) {
-        currentLeft = padding;
+      if (currentLeft < vpLeft + padding) {
+        currentLeft = vpLeft + padding;
       }
 
       this.el.setCssStyles({
@@ -1227,6 +1251,8 @@ export class DictTooltip {
       this.currentAudio = null;
     }
     const win = this.el.win || window;
+    win.removeEventListener("resize", this.handleViewportChange);
+    win.visualViewport?.removeEventListener("resize", this.handleViewportChange);
     if (win.speechSynthesis) {
       win.speechSynthesis.cancel();
     }

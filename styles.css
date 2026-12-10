@@ -10,8 +10,8 @@ div.menu {
   position: fixed;
   z-index: 10000;
   width: fit-content;
-  min-width: min(var(--ch-dict-width, 330px), calc(100vw - 24px));
-  max-width: min(480px, calc(100vw - 24px));
+  min-width: min(var(--ch-dict-width, 330px), calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 24px));
+  max-width: min(480px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 24px));
   height: auto;
   min-height: auto;
   max-height: min(76vh, 580px);
@@ -19,6 +19,7 @@ div.menu {
   padding: 12px 14px;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
 
   /* Hidden by default */
   display: none;
@@ -194,6 +195,7 @@ div.menu {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   width: 100%;
 }
 
@@ -206,6 +208,8 @@ div.menu {
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.16);
   max-width: 245px;
+  min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -286,6 +290,7 @@ div.menu {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .ch-dict-glass-btn {
@@ -2881,15 +2886,15 @@ body:has(.menu) .ch-reader-mobile-dock.is-hidden {
 
 @media (pointer: coarse), (max-width: 768px) {
   .ch-dict-glass-btn {
-    min-width: 34px;
-    min-height: 34px;
+    min-width: 36px;
+    min-height: 36px;
     padding: 4px 8px;
     font-size: 14px;
   }
 
   .ch-dict-decomp-chip {
     padding: 5px 10px;
-    min-height: 34px;
+    min-height: 36px;
   }
 
   .ch-dict-reverse-chip {
@@ -2899,7 +2904,30 @@ body:has(.menu) .ch-reader-mobile-dock.is-hidden {
 
   .ch-vocab-tab-btn {
     padding: 9px 10px;
+    min-height: 38px;
     font-size: 13px;
+  }
+
+  .ch-vocab-glass-icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 15px;
+  }
+
+  .ch-vocab-seg-btn {
+    min-height: 32px;
+    padding: 6px;
+  }
+
+  .ch-reader-mobile-dock .ch-reader-sb-icon,
+  .ch-reader-mobile-dock .ch-reader-sb-btn,
+  .ch-reader-mobile-dock .ch-reader-sb-scale,
+  .ch-reader-mobile-dock .ch-reader-sb-font {
+    height: 36px;
+  }
+
+  .ch-reader-mobile-dock .ch-reader-sb-icon {
+    min-width: 36px;
   }
 
   .ch-settings-hero {
@@ -2980,8 +3008,8 @@ body:has(.menu) .ch-reader-mobile-dock.is-hidden {
 
 @media (max-width: 480px) {
   .ch-dict-tooltip {
-    min-width: min(300px, calc(100vw - 16px));
-    max-width: calc(100vw - 16px);
+    min-width: min(300px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 16px));
+    max-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 16px);
     padding: 10px 12px;
     border-radius: 16px;
   }

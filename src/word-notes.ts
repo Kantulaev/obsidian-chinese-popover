@@ -9,6 +9,7 @@ import { formatPinyin } from "./pinyin.ts";
 import { getHskLevel } from "./hsk.ts";
 import { inferPartsOfSpeech, formatPosBadge } from "./pos.ts";
 import { getRussianDefinitions } from "./russian-dict.ts";
+import { getLocalDateString } from "./vocabulary.ts";
 
 export interface WordNoteOptions {
   folderPath: string; // e.g. "Chinese/Words"
@@ -63,7 +64,7 @@ export async function createWordNote(
     .map((d) => `- ${d}`)
     .join("\n");
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalDateString();
 
   const content = [
     `---`,

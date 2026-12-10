@@ -27,16 +27,18 @@ export function getLocalDateString(date: Date = new Date()): string {
 
 export type VocabularySort = "date_desc" | "date_asc" | "alpha";
 
-interface VocabSavedData {
-  vocabulary?: VocabularyItem[];
-  [key: string]: unknown;
+/** Parses YYYY-MM-DD as a local date (avoids the UTC shift of `new Date(string)`). */
+function parseLocalDate(dateString: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+  if (!match) return Date.now();
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(date.getTime()) ? Date.now() : date.getTime();
 }
 
 export class VocabularyManager {
   private plugin: ChineseHoverDictPlugin;
   private items: VocabularyItem[] = [];
   private isLoaded = false;
-  private persistPromise: Promise<void> = Promise.resolve();
 
   constructor(plugin: ChineseHoverDictPlugin) {
     this.plugin = plugin;
@@ -45,9 +47,9 @@ export class VocabularyManager {
   async load(): Promise<void> {
     try {
       // 1. Load from plugin stored data
-      const data = (await this.plugin.loadData()) as VocabSavedData | null;
+      const data = await this.plugin.getPluginData();
       if (data && Array.isArray(data.vocabulary)) {
-        this.items = data.vocabulary;
+        this.items = data.vocabulary as VocabularyItem[];
       }
 
       // 2. Check if the markdown file exists in vault; if not, create it
@@ -110,7 +112,7 @@ export class VocabularyManager {
     }
 
     const now = new Date();
-    const dateString = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const dateString = getLocalDateString(now);
 
     const cleanContext = contextSentence ? contextSentence.replace(/\r?\n/g, " ").trim() : "";
 
@@ -218,12 +220,11 @@ export class VocabularyManager {
   }
 
   private async persist(): Promise<void> {
-    this.persistPromise = this.persistPromise.then(async () => {
-      const currentData = ((await this.plugin.loadData()) as VocabSavedData | null) || {};
-      currentData.vocabulary = this.items;
-      await this.plugin.saveData(currentData);
-    });
-    await this.persistPromise;
+    try {
+      await this.plugin.updatePluginData({ vocabulary: this.items });
+    } catch (err) {
+      console.error("[Chinese Dict] Failed to persist vocabulary:", err);
+    }
   }
 
   /**
@@ -336,7 +337,7 @@ export class VocabularyManager {
           if (dateMatch) date = dateMatch[1];
 
           if (word) {
-            const parsedDate = date ? new Date(date).getTime() : Date.now();
+            const parsedDate = date ? parseLocalDate(date) : Date.now();
             parsedItems.push({
               id: `${word}-${Date.now()}-${parsedItems.length}`,
               word,
@@ -361,7 +362,7 @@ export class VocabularyManager {
           const date = cols[6] || "";
 
           if (word) {
-            const parsedDate = date ? new Date(date).getTime() : Date.now();
+            const parsedDate = date ? parseLocalDate(date) : Date.now();
             parsedItems.push({
               id: `${word}-${Date.now()}-${parsedItems.length}`,
               word,

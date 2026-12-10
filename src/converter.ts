@@ -26,10 +26,10 @@ const SIMP_TO_TRAD_MAP: Record<string, string> = {
   "练": "練", "终": "終", "结": "結", "续": "續", "继": "繼", "织": "織",
   "纪": "紀", "纯": "純", "纲": "綱", "纳": "納", "纷": "紛", "绝": "絕",
   "络": "絡", "统": "統", "综": "綜", "紧": "緊", "网": "網", "罗": "羅",
-  "罚": "罰", "罢": "罷", "胜": "勝", "胡": "鬍", "脚": "腳", "脸": "臉",
+  "罚": "罰", "罢": "罷", "胜": "勝", "脚": "腳", "脸": "臉",
   "脏": "臟", "腾": "騰", "舰": "艦", "艰": "艱", "艺": "藝", "苏": "蘇",
   "范": "範", "获": "獲", "药": "藥", "营": "營", "萧": "蕭", "虑": "慮",
-  "虚": "虛", "虫": "蟲", "蚕": "蠶", "蛮": "蠻", "表": "錶", "衬": "襯",
+  "虚": "虛", "虫": "蟲", "蚕": "蠶", "蛮": "蠻", "衬": "襯",
   "览": "覽", "言": "言", "计": "計", "订": "訂", "训": "訓", "记": "記",
   "讲": "講", "许": "許", "论": "論", "设": "設", "访": "訪", "证": "證",
   "评": "評", "诉": "訴", "译": "譯", "试": "試", "诗": "詩", "诚": "誠",
@@ -52,7 +52,7 @@ const SIMP_TO_TRAD_MAP: Record<string, string> = {
   "陆": "陸", "陈": "陳", "降": "降", "陕": "陝", "随": "隨", "险": "險",
   "隐": "隱", "雄": "雄", "集": "集", "雨": "雨", "雪": "雪", "零": "零",
   "雷": "雷", "雾": "霧", "需": "需", "震": "震", "霉": "黴", "静": "靜",
-  "面": "麵", "革": "革", "靴": "靴", "鞋": "鞋", "鞍": "鞍", "韵": "韻",
+  "革": "革", "靴": "靴", "鞋": "鞋", "鞍": "鞍", "韵": "韻",
   "响": "響", "页": "頁", "顶": "頂", "项": "項", "顺": "順", "须": "須",
   "顽": "頑", "顾": "顧", "顿": "頓", "颁": "頒", "颂": "頌", "预": "預",
   "领": "領", "颇": "頗", "频": "頻", "颗": "顆", "额": "額", "颜": "顏",
@@ -74,15 +74,67 @@ const TRAD_TO_SIMP_MAP: Record<string, string> = {};
 for (const [s, t] of Object.entries(SIMP_TO_TRAD_MAP)) {
   TRAD_TO_SIMP_MAP[t] = s;
 }
+// Ambiguous characters that must always map back to their simplified form
+Object.assign(TRAD_TO_SIMP_MAP, {
+  "麵": "面",
+  "髮": "发",
+  "錶": "表",
+  "鬍": "胡",
+  "鬚": "须",
+});
+
+/**
+ * Ambiguous single characters that were intentionally removed from the
+ * character table (面/表/胡) are restored only inside these fixed phrases.
+ */
+const TRAD_PHRASE_CORRECTIONS: Array<[string, string]> = [
+  ["面條", "麵條"],
+  ["面包", "麵包"],
+  ["方便面", "方便麵"],
+  ["拉面", "拉麵"],
+  ["面粉", "麵粉"],
+  ["頭發", "頭髮"],
+  ["理發", "理髮"],
+  ["發型", "髮型"],
+  ["發廊", "髮廊"],
+  ["假發", "假髮"],
+  ["白發", "白髮"],
+  ["長發", "長髮"],
+  ["短發", "短髮"],
+  ["手表", "手錶"],
+  ["表帶", "錶帶"],
+  ["鐘表", "鐘錶"],
+  ["胡須", "鬍鬚"],
+  ["胡子", "鬍子"],
+  ["公裏", "公里"],
+  ["裏程", "里程"],
+  ["千裏", "千里"],
+  ["萬裏", "萬里"],
+  ["皇後", "皇后"],
+  ["王後", "王后"],
+  ["太後", "太后"],
+  ["後妃", "后妃"],
+];
+
+function applyPhraseCorrections(text: string): string {
+  let result = text;
+  for (const [from, to] of TRAD_PHRASE_CORRECTIONS) {
+    if (result.includes(from)) {
+      result = result.split(from).join(to);
+    }
+  }
+  return result;
+}
 
 /**
  * Converts text from Simplified Chinese to Traditional Chinese
  */
 export function convertToTraditional(text: string): string {
   if (!text) return "";
-  return Array.from(text)
+  const converted = Array.from(text)
     .map((char) => SIMP_TO_TRAD_MAP[char] || char)
     .join("");
+  return applyPhraseCorrections(converted);
 }
 
 /**

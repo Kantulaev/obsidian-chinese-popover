@@ -208,8 +208,10 @@ export class ReverseDictionaryEngine {
     if (/[\u0900-\u097f]/u.test(q)) return "hi"; // Devanagari (Hindi)
     if (/[\u3040-\u30ff]/u.test(q)) return "ja"; // Japanese Kana
     if (/[\uac00-\ud7af]/u.test(q)) return "ko"; // Korean Hangul
-    if (/[а-яё]/i.test(q)) return "ru"; // Cyrillic
-    if (/[\u0400-\u04ff]/u.test(q)) return "uk"; // Ukrainian Cyrillic
+    // Check Ukrainian-specific letters before the general Cyrillic range,
+    // otherwise any Cyrillic word would be classified as Russian.
+    if (/[іїєґ]/iu.test(q)) return "uk"; // Ukrainian
+    if (/[а-яё]/iu.test(q)) return "ru"; // Cyrillic (Russian fallback)
     return null;
   }
 

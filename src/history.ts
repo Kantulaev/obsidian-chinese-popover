@@ -11,11 +11,6 @@ export interface HistoryItem {
   timestamp: number;
 }
 
-interface PluginSavedData {
-  history?: HistoryItem[];
-  [key: string]: unknown;
-}
-
 export class HistoryManager {
   private plugin: ChineseHoverDictPlugin;
   private items: HistoryItem[] = [];
@@ -27,9 +22,9 @@ export class HistoryManager {
 
   async load(): Promise<void> {
     try {
-      const data = (await this.plugin.loadData()) as PluginSavedData | null;
+      const data = await this.plugin.getPluginData();
       if (data && Array.isArray(data.history)) {
-        this.items = data.history;
+        this.items = data.history as HistoryItem[];
       }
     } catch {
       this.items = [];
@@ -37,7 +32,7 @@ export class HistoryManager {
   }
 
   getItems(): HistoryItem[] {
-    return this.items;
+    return [...this.items];
   }
 
   async add(match: MatchResult): Promise<void> {
@@ -88,7 +83,8 @@ export class HistoryManager {
       this.items = this.items.slice(0, max);
     }
 
-    await this.persist();
+    // High-frequency lookup updates: memory is updated immediately, disk write is debounced
+    await this.persist(true);
   }
 
   async remove(word: string): Promise<void> {
@@ -101,13 +97,16 @@ export class HistoryManager {
     await this.persist();
   }
 
-  private async persist(): Promise<void> {
+  /** Flushes any pending debounced history write. */
+  async flush(): Promise<void> {
+    await this.plugin.flushPluginData();
+  }
+
+  private async persist(debounced: boolean = false): Promise<void> {
     try {
-      const currentData = ((await this.plugin.loadData()) as PluginSavedData | null) || {};
-      currentData.history = this.items;
-      await this.plugin.saveData(currentData);
+      await this.plugin.updatePluginData({ history: this.items }, debounced);
     } catch {
-      // ignore
+      // Persistence failures must never break lookups
     }
   }
 }

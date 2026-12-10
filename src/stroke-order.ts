@@ -14,6 +14,7 @@ export class StrokeOrderModal extends Modal {
   private currentStrokeStep: number = 0;
   private isAnimating: boolean = false;
   private animationTimer: number | null = null;
+  private loadToken: number = 0;
 
   constructor(app: App, word: string) {
     super(app);
@@ -32,6 +33,7 @@ export class StrokeOrderModal extends Modal {
   }
 
   override onClose(): void {
+    this.loadToken++;
     this.stopAnimation();
     this.contentEl.empty();
   }
@@ -42,6 +44,7 @@ export class StrokeOrderModal extends Modal {
   }
 
   private async loadCharData(char: string): Promise<void> {
+    const token = ++this.loadToken;
     this.stopAnimation();
     this.hanziData = null;
     this.currentStrokeStep = 0;
@@ -82,12 +85,14 @@ export class StrokeOrderModal extends Modal {
       }
 
       if (!data) throw new Error("Character data not found");
+      if (token !== this.loadToken) return;
 
       StrokeOrderModal.charCache.set(char, data);
       this.hanziData = data;
       this.currentStrokeStep = data.strokes.length; // initial: show complete
       this.renderSvg();
     } catch {
+      if (token !== this.loadToken) return;
       // Fallback: Offline / Static calligraphy view
       this.renderFallback(char);
     }
@@ -266,6 +271,7 @@ export class StrokeOrderModal extends Modal {
         this.animationTimer = window.setTimeout(step, 450);
       } else {
         this.stopAnimation();
+        this.renderSvg();
         btn.setText("▶ Анимация");
       }
     };

@@ -28,7 +28,7 @@ import {
   ChineseFontPreset,
 } from "./font.ts";
 import { StrokeOrderModal } from "./stroke-order.ts";
-import { addNoteToAnki } from "./anki.ts";
+import { addNoteToAnki, DEFAULT_ANKI_SETTINGS } from "./anki.ts";
 import { formatPinyin } from "./pinyin.ts";
 import { TextAnalyzerModal } from "./analyzer.ts";
 import { createWordNote } from "./word-notes.ts";
@@ -62,6 +62,13 @@ export default class ChineseHoverDictPlugin extends Plugin {
   private readerMobileDockEl: HTMLElement | null = null;
   private lastTouchTimestamp: number = 0;
   private touchTapStart: { x: number; y: number; time: number } | null = null;
+  private lastHanziWrapState: boolean | null = null;
+
+  // Single in-memory view of data.json. All managers write through this cache so
+  // settings/history/vocabulary never overwrite each other with stale copies.
+  private dataCache: Record<string, unknown> | null = null;
+  private dataWriteChain: Promise<void> = Promise.resolve();
+  private dataFlushTimer: number | null = null;
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -309,13 +316,25 @@ export default class ChineseHoverDictPlugin extends Plugin {
     this.registerDomEvent(
       document,
       "scroll",
-      () => {
-        if (this.tooltip.getIsOpen() && !this.tooltip.getIsPinned()) {
-          this.tooltip.hide();
-        }
+      (event: Event) => {
+        if (!this.tooltip.getIsOpen() || this.tooltip.getIsPinned()) return;
+        const target = event.target as HTMLElement | null;
+        // Scrolling inside the popover itself (long definitions) must not close it
+        if (target?.closest?.(".ch-dict-tooltip")) return;
+        this.tooltip.hide();
       },
       true
     );
+
+    // Persist any debounced writes when the app is backgrounded or closed (critical on mobile)
+    this.registerDomEvent(document, "visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        void this.flushPluginData();
+      }
+    });
+    this.registerDomEvent(window, "pagehide", () => {
+      void this.flushPluginData();
+    });
 
     // ==========================================
     // COMMAND PALETTE & HOTKEY REGISTRATIONS
@@ -616,6 +635,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
   override onunload(): void {
     this.cancelHoverLookup();
     this.cancelHoverHide();
+    void this.flushPluginData();
     if (this.readerMobileDockEl) {
       this.readerMobileDockEl.remove();
       this.readerMobileDockEl = null;
@@ -626,9 +646,98 @@ export default class ChineseHoverDictPlugin extends Plugin {
     }
   }
 
+  /**
+   * Returns the full cached contents of data.json (settings + history + vocabulary).
+   * Loaded once per session, then kept in memory as the single source of truth.
+   */
+  async getPluginData(): Promise<Record<string, unknown>> {
+    if (this.dataCache) return this.dataCache;
+    try {
+      const loaded = (await this.loadData()) as Record<string, unknown> | null;
+      this.dataCache = loaded ?? {};
+    } catch {
+      this.dataCache = {};
+    }
+    return this.dataCache;
+  }
+
+  /**
+   * Merges a partial update into data.json and persists it through a serialized queue.
+   * Pass `debounce = true` for high-frequency updates (lookup history).
+   */
+  async updatePluginData(
+    patch: Record<string, unknown>,
+    debounce: boolean = false
+  ): Promise<void> {
+    const data = await this.getPluginData();
+    Object.assign(data, patch);
+    if (debounce) {
+      this.scheduleDataFlush();
+      return;
+    }
+    await this.flushPluginData();
+  }
+
+  /** Immediately writes the cached data.json snapshot to disk. */
+  async flushPluginData(): Promise<void> {
+    if (this.dataFlushTimer !== null) {
+      window.clearTimeout(this.dataFlushTimer);
+      this.dataFlushTimer = null;
+    }
+    const data = this.dataCache;
+    if (!data) return;
+    // Always persist the latest in-memory settings (they are mutated directly by UI handlers)
+    Object.assign(data, this.settings);
+    this.dataWriteChain = this.dataWriteChain
+      .then(() => this.saveData(data))
+      .catch((err) => {
+        console.error("[Chinese Dict] Failed to save plugin data:", err);
+      });
+    await this.dataWriteChain;
+  }
+
+  private scheduleDataFlush(): void {
+    if (this.dataFlushTimer !== null) return;
+    this.dataFlushTimer = window.setTimeout(() => {
+      this.dataFlushTimer = null;
+      void this.flushPluginData();
+    }, 600);
+  }
+
   async loadSettings(): Promise<void> {
-    const loaded = (await this.loadData()) as Partial<ChineseDictSettings> | null;
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+    const raw = (await this.loadData()) as Record<string, unknown> | null;
+    this.dataCache = raw ?? {};
+    // History and vocabulary live in the same data.json but are owned by their managers.
+    const {
+      history: _history,
+      vocabulary: _vocabulary,
+      ...loaded
+    } = this.dataCache;
+    this.settings = Object.assign(
+      {},
+      DEFAULT_SETTINGS,
+      loaded as Partial<ChineseDictSettings>
+    );
+
+    // Deep-merge nested settings so newly added defaults survive plugin upgrades
+    const loadedAnki = (loaded as Partial<ChineseDictSettings>).anki;
+    this.settings.anki = {
+      ...DEFAULT_ANKI_SETTINGS,
+      ...(loadedAnki || {}),
+      tags: Array.isArray(loadedAnki?.tags)
+        ? [...loadedAnki.tags]
+        : [...DEFAULT_ANKI_SETTINGS.tags],
+    };
+    this.settings.installedDictPacks = Array.isArray(this.settings.installedDictPacks)
+      ? this.settings.installedDictPacks.filter((id) => typeof id === "string")
+      : [...DEFAULT_SETTINGS.installedDictPacks];
+    if (
+      this.settings.activeDictPack &&
+      !this.settings.installedDictPacks.includes(this.settings.activeDictPack)
+    ) {
+      this.settings.installedDictPacks.push(this.settings.activeDictPack);
+    }
+
     if (loaded && loaded.toneColoring === "phonetics" && !loaded.toneColoringExplicit) {
       this.settings.toneColoring = "off";
     }
@@ -643,7 +752,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     setActiveLanguage(this.settings.uiLanguage);
-    await this.saveData(this.settings);
+    await this.updatePluginData({ ...this.settings });
   }
 
   /**
@@ -988,7 +1097,8 @@ export default class ChineseHoverDictPlugin extends Plugin {
     end: number
   ): TargetRect | undefined {
     try {
-      const range = document.createRange();
+      const doc = textNode.ownerDocument ?? document;
+      const range = doc.createRange();
       range.setStart(textNode, start);
       range.setEnd(textNode, end);
       const rect = range.getBoundingClientRect();
@@ -1043,11 +1153,12 @@ export default class ChineseHoverDictPlugin extends Plugin {
     let matched = false;
     const editorEl = target.closest(".cm-editor");
     if (editorEl) {
-      const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-      const cm = (activeView?.editor as CodeMirrorEditor | undefined)?.cm;
-      if (cm && cm.dom.contains(target)) {
-        const bounds = this.getContentBounds(target, cm);
-        matched = this.handleEditorLookup(clientX, clientY, cm, bounds, false, true);
+      // Resolve the exact CodeMirror instance from the tapped DOM node,
+      // so split panes and popout windows work correctly.
+      const view = EditorView.findFromDOM(editorEl as HTMLElement);
+      if (view) {
+        const bounds = this.getContentBounds(target, view);
+        matched = this.handleEditorLookup(clientX, clientY, view, bounds, false, true);
       }
     } else {
       const container = target.closest(".markdown-rendered, .markdown-preview-view");
@@ -1400,9 +1511,14 @@ export default class ChineseHoverDictPlugin extends Plugin {
 
     const target = event.target as HTMLElement | null;
     if (!target) return;
-    if (target.closest(".cm-editor") || target.closest(".ch-dict-tooltip")) {
+    if (target.closest(".ch-dict-tooltip")) {
       this.cancelHoverLookup();
       this.cancelHoverHide();
+      return;
+    }
+    // Live Preview / Source Mode hover is handled by our CodeMirror DOM handlers.
+    // Do not cancel their scheduled lookup from this document-level listener.
+    if (target.closest(".cm-editor")) {
       return;
     }
 
@@ -1575,16 +1691,17 @@ export default class ChineseHoverDictPlugin extends Plugin {
     }
 
     // Determine caret position from coordinates
+    const doc = container.ownerDocument ?? document;
     let range: Range | null = null;
-    if ("caretPositionFromPoint" in document) {
-      const pos = (document as unknown as { caretPositionFromPoint(x: number, y: number): { offsetNode: Node; offset: number } | null }).caretPositionFromPoint(clientX, clientY);
+    if ("caretPositionFromPoint" in doc) {
+      const pos = (doc as unknown as { caretPositionFromPoint(x: number, y: number): { offsetNode: Node; offset: number } | null }).caretPositionFromPoint(clientX, clientY);
       if (pos?.offsetNode) {
-        range = document.createRange();
+        range = doc.createRange();
         range.setStart(pos.offsetNode, pos.offset);
         range.setEnd(pos.offsetNode, pos.offset);
       }
-    } else if ("caretRangeFromPoint" in document) {
-      const docWithRange = document as unknown as { caretRangeFromPoint(x: number, y: number): Range | null };
+    } else if ("caretRangeFromPoint" in doc) {
+      const docWithRange = doc as unknown as { caretRangeFromPoint(x: number, y: number): Range | null };
       range = docWithRange.caretRangeFromPoint(clientX, clientY);
     }
 
@@ -1626,7 +1743,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
           try {
             const sel = (textNode.parentElement?.win || window).getSelection();
             if (sel) {
-              const wordRange = document.createRange();
+              const wordRange = (textNode.ownerDocument ?? document).createRange();
               wordRange.setStart(textNode, cantoMatch.start);
               wordRange.setEnd(textNode, cantoMatch.end);
               sel.removeAllRanges();
@@ -1732,6 +1849,8 @@ export default class ChineseHoverDictPlugin extends Plugin {
 
     this.lastHoverCoords = { x, y };
     this.cancelHoverLookup();
+    // Moving toward another word shouldn't let the previous hide timer close the popover
+    this.cancelHoverHide();
 
     const runLookup = () => {
       this.hoverTimeout = null;
@@ -1847,7 +1966,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     const bounds = this.getContentBounds(null, cm);
 
     if (selection && this.dictionary.isChinese(selection)) {
-      const directEntries = this.dictionary.get(selection);
+      const directEntries = this.dictionary.getOrSynthesize(selection);
       if (directEntries && directEntries.length > 0) {
         this.tooltip.show(
           { word: selection, entries: directEntries, length: Array.from(selection).length },
@@ -1952,7 +2071,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     }
 
     if (this.dictionary.isChinese(selectedText)) {
-      const directEntries = this.dictionary.get(selectedText);
+      const directEntries = this.dictionary.getOrSynthesize(selectedText);
       if (directEntries && directEntries.length > 0) {
         let clientX = win.innerWidth / 2;
         let clientY = win.innerHeight / 2;
@@ -2033,7 +2152,8 @@ export default class ChineseHoverDictPlugin extends Plugin {
 
     const selection = editor.getSelection().trim();
     if (selection && this.dictionary.isChinese(selection)) {
-      const entries = this.dictionary.get(selection);
+      // Synthesize compound/phrase entries so star, notes and copy work for any selection
+      const entries = this.dictionary.getOrSynthesize(selection);
       const match: MatchResult | undefined =
         entries && entries.length > 0
           ? { word: selection, entries, length: Array.from(selection).length }
@@ -2206,6 +2326,19 @@ export default class ChineseHoverDictPlugin extends Plugin {
     for (const leaf of leaves) {
       if (leaf.view instanceof ChineseVocabularyView) {
         leaf.view.render();
+      }
+    }
+  }
+
+  /**
+   * Refreshes open vocabulary views only when the Recent History tab is active.
+   * Called on every lookup to avoid re-rendering the saved-words sidebar needlessly.
+   */
+  public refreshVocabularyHistoryViews(): void {
+    const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CHINESE_VOCABULARY);
+    for (const leaf of leaves) {
+      if (leaf.view instanceof ChineseVocabularyView) {
+        leaf.view.refreshHistoryTab();
       }
     }
   }
@@ -2554,9 +2687,17 @@ export default class ChineseHoverDictPlugin extends Plugin {
     if (this.tooltip?.getIsOpen()) {
       this.tooltip.refresh(this.settings);
     }
+
+    // Re-configuring CodeMirror and re-rendering Reading View is expensive.
+    // It is only required when the Hanzi wrapping state actually changes
+    // (not when only the font size / family CSS variables are updated).
+    const wrap = this.shouldWrapEditorHanzi();
+    if (this.lastHanziWrapState === wrap) return;
+    this.lastHanziWrapState = wrap;
+
     this.app.workspace.updateOptions();
 
-    if (this.shouldWrapEditorHanzi()) {
+    if (wrap) {
       const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (activeView?.getMode() === "preview") {
         (activeView as unknown as { previewMode?: { rerender?: (force?: boolean) => void } })

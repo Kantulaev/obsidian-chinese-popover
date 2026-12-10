@@ -130,11 +130,14 @@ export class WorksheetModal extends Modal {
     const cloned = preview.cloneNode(true);
     doc.body.appendChild(cloned);
 
+    // Remove the iframe only after the print dialog finishes (1000 ms could cancel slow print previews)
+    const cleanup = () => {
+      window.setTimeout(() => iframe.remove(), 0);
+    };
+    iframe.contentWindow?.addEventListener("afterprint", cleanup, { once: true });
+    window.setTimeout(() => iframe.remove(), 60_000); // safety net if afterprint never fires
+
     iframe.contentWindow?.focus();
     iframe.contentWindow?.print();
-
-    window.setTimeout(() => {
-      iframe.remove();
-    }, 1000);
   }
 }

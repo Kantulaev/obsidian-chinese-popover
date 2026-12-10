@@ -208,6 +208,7 @@ export class ChineseDictSettingTab extends PluginSettingTab {
   private dictFilterQuery: string = "";
   private activeSection: SettingsSection = "general";
   private dictRenderToken: number = 0;
+  private saveDebounceTimer: number | null = null;
 
   constructor(app: App, plugin: ChineseHoverDictPlugin) {
     super(app, plugin);
@@ -216,6 +217,29 @@ export class ChineseDictSettingTab extends PluginSettingTab {
 
   override display(): void {
     this.renderSettings();
+  }
+
+  override hide(): void {
+    // Flush a pending debounced save when the settings modal is closed
+    if (this.saveDebounceTimer !== null) {
+      window.clearTimeout(this.saveDebounceTimer);
+      this.saveDebounceTimer = null;
+      void this.plugin.saveSettings();
+    }
+  }
+
+  /**
+   * Debounces disk writes for continuous inputs (sliders, text fields).
+   * In-memory settings are updated immediately, so the UI stays responsive.
+   */
+  private scheduleSave(delayMs: number = 350): void {
+    if (this.saveDebounceTimer !== null) {
+      window.clearTimeout(this.saveDebounceTimer);
+    }
+    this.saveDebounceTimer = window.setTimeout(() => {
+      this.saveDebounceTimer = null;
+      void this.plugin.saveSettings();
+    }, delayMs);
   }
 
   private async saveAndRefresh(refreshTooltip: boolean = true): Promise<void> {
@@ -287,9 +311,12 @@ export class ChineseDictSettingTab extends PluginSettingTab {
         slider
           .setLimits(min, max, step)
           .setValue(value)
-          .onChange(async (val) => {
+          .onChange((val) => {
             onChange(val);
-            await this.saveAndRefresh(refreshTooltip);
+            if (refreshTooltip && this.plugin.tooltip.getIsOpen()) {
+              this.plugin.tooltip.refresh(this.plugin.settings);
+            }
+            this.scheduleSave();
           })
       );
   }
@@ -646,9 +673,9 @@ export class ChineseDictSettingTab extends PluginSettingTab {
         .setName(t("settings.custom_font_name"))
         .setDesc(t("settings.custom_font_desc"))
         .addText((text) =>
-          text.setPlaceholder("Source Han Serif SC").setValue(s.customChineseFont).onChange(async (val) => {
+          text.setPlaceholder("Source Han Serif SC").setValue(s.customChineseFont).onChange((val) => {
             s.customChineseFont = val.trim();
-            await this.plugin.saveSettings();
+            this.scheduleSave();
             this.plugin.applyCurrentFont();
           })
         );
@@ -674,9 +701,9 @@ export class ChineseDictSettingTab extends PluginSettingTab {
         .setName(t("settings.custom_font_name"))
         .setDesc(t("settings.custom_font_desc"))
         .addText((text) =>
-          text.setPlaceholder("LXGW WenKai").setValue(s.readerModeCustomFont).onChange(async (val) => {
+          text.setPlaceholder("LXGW WenKai").setValue(s.readerModeCustomFont).onChange((val) => {
             s.readerModeCustomFont = val.trim();
-            await this.plugin.saveSettings();
+            this.scheduleSave();
             this.plugin.updateReaderStatusBar();
             this.plugin.applyCurrentFont();
           })
@@ -794,11 +821,11 @@ export class ChineseDictSettingTab extends PluginSettingTab {
       .setName(t("settings.vocab_path"))
       .setDesc(t("settings.vocab_path_desc"))
       .addText((text) =>
-        text.setPlaceholder("Chinese Vocabulary.md").setValue(s.vocabularyFilePath).onChange(async (value) => {
+        text.setPlaceholder("Chinese Vocabulary.md").setValue(s.vocabularyFilePath).onChange((value) => {
           let clean = value.trim().replace(/^[/\\]+/, "").replace(/\.\./g, "");
           if (clean && !clean.endsWith(".md")) clean += ".md";
           s.vocabularyFilePath = clean || "Chinese Vocabulary.md";
-          await this.plugin.saveSettings();
+          this.scheduleSave();
         })
       );
 
@@ -808,9 +835,9 @@ export class ChineseDictSettingTab extends PluginSettingTab {
       .setName(t("settings.word_notes_folder"))
       .setDesc(t("settings.word_notes_folder_desc"))
       .addText((text) =>
-        text.setPlaceholder("Chinese/Words").setValue(s.wordNotesFolder).onChange(async (val) => {
+        text.setPlaceholder("Chinese/Words").setValue(s.wordNotesFolder).onChange((val) => {
           s.wordNotesFolder = val.trim() || "Chinese/Words";
-          await this.plugin.saveSettings();
+          this.scheduleSave();
         })
       );
 
@@ -860,10 +887,10 @@ export class ChineseDictSettingTab extends PluginSettingTab {
         .setName(t("settings.anki_url"))
         .setDesc("http://127.0.0.1:8765")
         .addText((text) =>
-          text.setPlaceholder("http://127.0.0.1:8765").setValue(s.anki.serverUrl).onChange(async (val) => {
+          text.setPlaceholder("http://127.0.0.1:8765").setValue(s.anki.serverUrl).onChange((val) => {
             const url = val.trim();
             s.anki.serverUrl = url ? (/^https?:\/\//i.test(url) ? url : `http://${url}`) : "http://127.0.0.1:8765";
-            await this.plugin.saveSettings();
+            this.scheduleSave();
           })
         );
 
@@ -871,9 +898,9 @@ export class ChineseDictSettingTab extends PluginSettingTab {
         .setName(t("settings.anki_deck"))
         .setDesc("Chinese")
         .addText((text) =>
-          text.setPlaceholder("Chinese").setValue(s.anki.deckName).onChange(async (val) => {
+          text.setPlaceholder("Chinese").setValue(s.anki.deckName).onChange((val) => {
             s.anki.deckName = val.trim() || "Chinese";
-            await this.plugin.saveSettings();
+            this.scheduleSave();
           })
         );
 
@@ -1061,11 +1088,16 @@ export class ChineseDictSettingTab extends PluginSettingTab {
           void (async () => {
             const ok = await this.plugin.dictionary.deletePack(pack.id);
             if (ok) {
+              // Drop the removed pack from the installed list so it cannot linger in persisted settings
+              this.plugin.settings.installedDictPacks = (this.plugin.settings.installedDictPacks || [])
+                .filter((id) => id !== pack.id);
               if (this.plugin.settings.activeDictPack === pack.id) {
                 this.plugin.settings.activeDictPack = "en";
-                this.plugin.settings.translationLanguage = "en";
-                await this.plugin.saveSettings();
               }
+              if (this.plugin.settings.translationLanguage === pack.id) {
+                this.plugin.settings.translationLanguage = "en";
+              }
+              await this.plugin.saveSettings();
               await this.renderDictPacksCards(containerEl);
             }
           })();

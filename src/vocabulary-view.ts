@@ -5,8 +5,8 @@ import { HistoryItem } from "./history.ts";
 import { ChineseSearchModal } from "./search-modal.ts";
 import { getHskBadgeInfo } from "./hsk.ts";
 import { StrokeOrderModal } from "./stroke-order.ts";
-import { addNoteToAnki, generateAnkiTsv } from "./anki.ts";
-import { generatePlecoFlashcards } from "./pleco.ts";
+import { addNoteToAnki } from "./anki.ts";
+import { exportVocabularyFile } from "./utils.ts";
 import { WorksheetModal } from "./worksheet.ts";
 import { inferPartsOfSpeech, formatPosBadge } from "./pos.ts";
 import { getRussianDefinitions } from "./russian-dict.ts";
@@ -24,6 +24,8 @@ export class ChineseVocabularyView extends ItemView {
   private filterDueOnly: boolean = false;
   private revealedCardIds: Set<string> = new Set();
   private activeTab: "saved" | "history" = "saved";
+  private searchRenderTimer: number | null = null;
+  private historyRefreshTimer: number | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: ChineseHoverDictPlugin) {
     super(leaf);
@@ -49,13 +51,52 @@ export class ChineseVocabularyView extends ItemView {
     return Promise.resolve();
   }
 
-  override async onClose(): Promise<void> {
-    // cleanup
+  override onClose(): Promise<void> {
+    if (this.searchRenderTimer !== null) {
+      window.clearTimeout(this.searchRenderTimer);
+      this.searchRenderTimer = null;
+    }
+    if (this.historyRefreshTimer !== null) {
+      window.clearTimeout(this.historyRefreshTimer);
+      this.historyRefreshTimer = null;
+    }
+    return Promise.resolve();
+  }
+
+  /**
+   * Re-renders only when the Recent History tab is visible.
+   * Debounced because lookups can arrive in quick succession during hover.
+   */
+  public refreshHistoryTab(): void {
+    if (this.activeTab !== "history") return;
+    if (this.historyRefreshTimer !== null) {
+      window.clearTimeout(this.historyRefreshTimer);
+    }
+    this.historyRefreshTimer = window.setTimeout(() => {
+      this.historyRefreshTimer = null;
+      if (this.activeTab === "history" && this.contentEl.isConnected) {
+        this.render();
+      }
+    }, 250);
   }
 
   render(): void {
     const container = this.contentEl;
     if (!container) return;
+    if (this.searchRenderTimer !== null) {
+      window.clearTimeout(this.searchRenderTimer);
+      this.searchRenderTimer = null;
+    }
+    if (this.historyRefreshTimer !== null) {
+      window.clearTimeout(this.historyRefreshTimer);
+      this.historyRefreshTimer = null;
+    }
+    // Preserve the caret while the list re-renders (e.g. after starring a word)
+    const prevActive = container.ownerDocument.activeElement as HTMLInputElement | null;
+    const searchHadFocus =
+      this.activeTab === "saved" &&
+      prevActive?.classList?.contains("ch-vocab-search-input") === true;
+    const searchCaret = searchHadFocus ? prevActive!.selectionStart : null;
     container.empty();
     container.addClass("ch-vocab-view-container");
 
@@ -99,23 +140,7 @@ export class ChineseVocabularyView extends ItemView {
         i.setTitle(`📥 ${t("vocab.export_anki")}`)
           .setIcon("download")
           .onClick(() => {
-            const items = this.plugin.vocabulary.getItems();
-            if (items.length === 0) {
-              new Notice("Словарик пока пуст! Сначала добавьте слова звёздочкой ⭐.");
-              return;
-            }
-            const tsv = generateAnkiTsv(items);
-            const blob = new Blob([tsv], { type: "text/tab-separated-values;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const link = createEl("a", {
-              href: url,
-              attr: {
-                download: `Anki_Chinese_Vocabulary_${new Date().toISOString().slice(0, 10)}.tsv`,
-              },
-            });
-            link.click();
-            URL.revokeObjectURL(url);
-            new Notice(`Экспортировано ${items.length} карточек в TSV для Anki!`);
+            exportVocabularyFile(this.plugin.vocabulary.getItems(), "anki");
           })
       );
 
@@ -145,23 +170,7 @@ export class ChineseVocabularyView extends ItemView {
         i.setTitle(`📱 ${t("vocab.export_pleco") || "Экспорт в Pleco (.txt)"}`)
           .setIcon("smartphone")
           .onClick(() => {
-            const items = this.plugin.vocabulary.getItems();
-            if (items.length === 0) {
-              new Notice("Словарик пока пуст!");
-              return;
-            }
-            const txt = generatePlecoFlashcards(items);
-            const blob = new Blob([txt], { type: "text/plain;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const link = createEl("a", {
-              href: url,
-              attr: {
-                download: `Pleco_Chinese_Vocabulary_${new Date().toISOString().slice(0, 10)}.txt`,
-              },
-            });
-            link.click();
-            URL.revokeObjectURL(url);
-            new Notice(`Экспортировано ${items.length} слов для Pleco!`);
+            exportVocabularyFile(this.plugin.vocabulary.getItems(), "pleco");
           })
       );
 
@@ -258,10 +267,16 @@ export class ChineseVocabularyView extends ItemView {
       placeholder: t("vocab.search_placeholder"),
       value: this.searchQuery,
     });
+    if (searchHadFocus) {
+      searchInput.focus({ preventScroll: true });
+      if (searchCaret !== null && searchCaret >= 0) {
+        searchInput.setSelectionRange(searchCaret, searchCaret);
+      }
+    }
     searchInput.addEventListener("input", (e) => {
       this.searchQuery = (e.target as HTMLInputElement).value.toLowerCase().trim();
       clearBtn.toggleClass("ch-vocab-clear-visible", Boolean(this.searchQuery));
-      this.renderList(listContainer);
+      this.scheduleListRender(listContainer);
     });
 
     const clearBtn = searchWrap.createSpan({
@@ -272,6 +287,10 @@ export class ChineseVocabularyView extends ItemView {
       this.searchQuery = "";
       searchInput.value = "";
       clearBtn.removeClass("ch-vocab-clear-visible");
+      if (this.searchRenderTimer !== null) {
+        window.clearTimeout(this.searchRenderTimer);
+        this.searchRenderTimer = null;
+      }
       this.renderList(listContainer);
     });
 
@@ -358,6 +377,18 @@ export class ChineseVocabularyView extends ItemView {
     // 4. Cards List Container
     const listContainer = container.createDiv({ cls: "ch-vocab-cards-list" });
     this.renderList(listContainer);
+  }
+
+  private scheduleListRender(container: HTMLElement): void {
+    if (this.searchRenderTimer !== null) {
+      window.clearTimeout(this.searchRenderTimer);
+    }
+    this.searchRenderTimer = window.setTimeout(() => {
+      this.searchRenderTimer = null;
+      if (container.isConnected) {
+        this.renderList(container);
+      }
+    }, 120);
   }
 
   private getFilteredItems(): VocabularyItem[] {

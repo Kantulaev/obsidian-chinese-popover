@@ -97,7 +97,9 @@ export class ChineseSearchModal extends SuggestModal<SearchMatchItem> {
 
     // 2. Iterate keys
     for (const word of Object.keys(dictData)) {
-      if (exactMatches.length >= limit) break;
+      // Combined results are ordered exact -> prefix -> pinyin -> definitions,
+      // so once a earlier bucket is full, later buckets cannot appear in the top 25.
+      if (prefixMatches.length >= limit || pinyinMatches.length >= limit) break;
 
       const entries = dictData[word];
       if (!entries || entries.length === 0) continue;

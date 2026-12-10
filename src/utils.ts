@@ -36,12 +36,12 @@ export function downloadTextFile(
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const doc = typeof activeDocument !== "undefined" ? activeDocument : document;
-  const link = doc.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.style.display = "none";
+  const link = doc.body.createEl("a", {
+    href: url,
+    attr: { download: filename },
+  });
+  link.setCssProps({ display: "none" });
   // The link must be in the DOM for Firefox/Safari (Obsidian iOS) to start the download
-  doc.body.appendChild(link);
   link.click();
   // Revoking immediately can cancel the download on iOS/WebKit
   window.setTimeout(() => {

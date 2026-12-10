@@ -96,7 +96,7 @@ export class ChineseVocabularyView extends ItemView {
     const searchHadFocus =
       this.activeTab === "saved" &&
       prevActive?.classList?.contains("ch-vocab-search-input") === true;
-    const searchCaret = searchHadFocus ? prevActive!.selectionStart : null;
+    const searchCaret = searchHadFocus ? (prevActive?.selectionStart ?? null) : null;
     container.empty();
     container.addClass("ch-vocab-view-container");
 

@@ -23,8 +23,8 @@ import {
 } from "./vocabulary-view.ts";
 import {
   applyChineseFontToDOM,
-  CHINESE_FONT_MENU_ITEMS,
-  CHINESE_FONT_SHORT_LABELS,
+  getChineseFontMenuItems,
+  getChineseFontShortLabels,
   ChineseFontPreset,
 } from "./font.ts";
 import { StrokeOrderModal } from "./stroke-order.ts";
@@ -36,7 +36,7 @@ import { convertToSimplified, convertToTraditional } from "./converter.ts";
 import { WorksheetModal } from "./worksheet.ts";
 import { HistoryManager } from "./history.ts";
 import { ChineseSearchModal } from "./search-modal.ts";
-import { setActiveLanguage } from "./i18n/index.ts";
+import { setActiveLanguage, t, tf } from "./i18n/index.ts";
 import { exportVocabularyFile, HAN_CHAR_RE, HAN_RUN_GLOBAL_RE } from "./utils.ts";
 import type { MatchResult } from "./dictionary.ts";
 
@@ -134,7 +134,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // Ribbon icon to open Vocabulary in right sidebar
     this.addRibbonIcon(
       "book-marked",
-      "Китайский словарик / Chinese Vocabulary",
+      t("vocab.title"),
       () => {
         void this.activateVocabularyView();
       }
@@ -343,7 +343,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 1. Look up word under cursor / selection
     this.addCommand({
       id: "lookup-word-at-cursor",
-      name: "Найти слово под курсором или выделением / Look up word under cursor",
+      name: t("commands.lookup"),
       checkCallback: (checking: boolean) => {
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (!activeView) return false;
@@ -361,7 +361,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 2. Pronounce current / active word
     this.addCommand({
       id: "pronounce-active-word",
-      name: "Озвучить текущее слово / Pronounce active word",
+      name: t("commands.pronounce"),
       callback: () => {
         this.pronounceActiveWord();
       },
@@ -370,7 +370,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 3. Copy current word and definition
     this.addCommand({
       id: "copy-active-word",
-      name: "Скопировать карточку слова / Copy active word card",
+      name: t("commands.copy"),
       callback: () => {
         this.copyActiveWord();
       },
@@ -379,7 +379,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 4. Switch dialect (Cantonese <-> Mandarin)
     this.addCommand({
       id: "switch-dialect",
-      name: "Переключить диалект (Кантонский <-> Путунхуа) / Switch Dialect",
+      name: t("commands.switch_dialect"),
       callback: async () => {
         await this.switchDialect();
       },
@@ -388,7 +388,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 5. Cycle phonetic display mode (Both -> Pinyin -> Jyutping -> Auto)
     this.addCommand({
       id: "cycle-phonetic-display",
-      name: "Переключить режим фонетики (Оба / Пиньинь / Ютпинг) / Cycle Phonetic Display",
+      name: t("commands.cycle_phonetic"),
       callback: async () => {
         await this.cyclePhoneticDisplay();
       },
@@ -397,7 +397,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 6. Toggle Chinese Dictionary on/off
     this.addCommand({
       id: "toggle-chinese-hover-dict",
-      name: "Включить/выключить словарь / Toggle Chinese Dictionary",
+      name: t("commands.toggle_dict"),
       callback: async () => {
         this.settings.enabled = !this.settings.enabled;
         await this.saveSettings();
@@ -405,9 +405,9 @@ export default class ChineseHoverDictPlugin extends Plugin {
           this.tooltip.hide();
         }
         new Notice(
-          `Китайский словарь: ${
-            this.settings.enabled ? "Включен (Enabled)" : "Отключен (Disabled)"
-          }`
+          tf("ui.dict_state", {
+            state: t(this.settings.enabled ? "ui.enabled" : "ui.disabled"),
+          })
         );
       },
     });
@@ -415,7 +415,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 7. Close Popover
     this.addCommand({
       id: "close-popover",
-      name: "Закрыть всплывающее окно словаря / Close Popover",
+      name: t("commands.close_popover"),
       checkCallback: (checking: boolean) => {
         if (!this.tooltip.getIsOpen()) return false;
         if (checking) return true;
@@ -427,7 +427,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 8. Open Personal Vocabulary in Sidebar
     this.addCommand({
       id: "open-chinese-vocabulary",
-      name: "Открыть словарик в боковой панели / Open vocabulary in sidebar",
+      name: t("commands.open_vocab"),
       callback: () => {
         void this.activateVocabularyView();
       },
@@ -436,7 +436,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 9. Star or unstar word under cursor / selection
     this.addCommand({
       id: "toggle-star-active-word",
-      name: "Добавить или удалить слово из словарика / Star or unstar word",
+      name: t("commands.star_word"),
       checkCallback: (checking: boolean) => {
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (!activeView && !this.tooltip.getIsOpen()) return false;
@@ -449,7 +449,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 10. Toggle Reader Mode
     this.addCommand({
       id: "toggle-reader-mode",
-      name: "Переключить режим быстрого чтения / Toggle Reader Mode",
+      name: t("commands.reader_mode"),
       callback: () => {
         void this.toggleReaderMode();
       },
@@ -458,7 +458,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 11. Stroke Order Animation Modal
     this.addCommand({
       id: "show-stroke-order",
-      name: "Показать порядок черт иероглифа / Show Stroke Order Animation",
+      name: t("commands.stroke_order"),
       checkCallback: (checking: boolean) => {
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (!activeView && !this.tooltip.getIsOpen()) return false;
@@ -468,7 +468,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
         if (ctx?.word) {
           new StrokeOrderModal(this.app, ctx.word).open();
         } else {
-          new Notice("Не найден китайский иероглиф под курсором или в выделении.");
+          new Notice(t("ui.no_char_selection"));
         }
         return true;
       },
@@ -490,13 +490,13 @@ export default class ChineseHoverDictPlugin extends Plugin {
         },
       });
     };
-    registerRubyCommand("pinyin", "add-ruby-pinyin", "Добавить пиньинь (Ruby/Furigana) к выделенному тексту / Add Ruby Pinyin", "Пиньинь (Ruby) добавлен над текстом!");
-    registerRubyCommand("jyutping", "add-ruby-jyutping", "Добавить ютпинг (Ruby/Furigana) к выделенному тексту / Add Ruby Jyutping", "Ютпинг (Ruby) добавлен над текстом!");
+    registerRubyCommand("pinyin", "add-ruby-pinyin", t("commands.ruby_pinyin"), t("ui.ruby_pinyin_added"));
+    registerRubyCommand("jyutping", "add-ruby-jyutping", t("commands.ruby_jyutping"), t("ui.ruby_jyutping_added"));
 
     // 14. Export Vocabulary to Anki TSV file
     this.addCommand({
       id: "export-vocabulary-anki-tsv",
-      name: "Экспорт словарика в файл Anki (.tsv) / Export Vocabulary to Anki TSV",
+      name: t("commands.export_anki"),
       callback: () => {
         exportVocabularyFile(this.vocabulary.getItems(), "anki");
       },
@@ -505,33 +505,33 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 15. Direct Sync to AnkiConnect
     this.addCommand({
       id: "sync-vocabulary-ankiconnect",
-      name: "Синхронизировать словарик с AnkiConnect / Sync to AnkiConnect",
+      name: t("commands.sync_anki"),
       callback: async () => {
         const items = this.vocabulary.getItems();
         if (items.length === 0) {
-          new Notice("Словарик пуст!");
+          new Notice(t("ui.vocab_empty"));
           return;
         }
-        new Notice("Начата синхронизация с AnkiConnect...");
+        new Notice(t("ui.anki_sync_started"));
         let count = 0;
         for (const item of items) {
           if (await addNoteToAnki(this.settings.anki, item)) count++;
         }
-        new Notice(`Синхронизация завершена: ${count} карточек отправлено в Anki.`);
+        new Notice(tf("ui.anki_sync_done", { count }));
       },
     });
 
     // 16. Text Difficulty & HSK Analyzer
     this.addCommand({
       id: "analyze-text-difficulty",
-      name: "Анализатор сложности текста и уровни HSK / Analyze Text Difficulty & HSK",
+      name: t("commands.analyze_text"),
       callback: () => {
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
         const text = activeView?.editor
           ? (activeView.editor.getSelection().trim() || activeView.editor.getValue())
           : "";
         if (!text) {
-          new Notice("Нет открытого текста для анализа сложности по HSK.");
+          new Notice(t("ui.no_text_analyze"));
           return;
         }
         new TextAnalyzerModal(this.app, text).open();
@@ -541,7 +541,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 17. Create Zettelkasten Word Note
     this.addCommand({
       id: "create-word-note",
-      name: "Создать атомную заметку слова (Zettelkasten) / Create Word Note",
+      name: t("commands.word_note"),
       checkCallback: (checking: boolean) => {
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (!activeView && !this.tooltip.getIsOpen()) return false;
@@ -567,13 +567,13 @@ export default class ChineseHoverDictPlugin extends Plugin {
         },
       });
     };
-    registerScriptCommand("convert-to-traditional", "Преобразовать выделенный текст в традиционные иероглифы (繁體) / Convert to Traditional", convertToTraditional, "Преобразовано в традиционные иероглифы (繁體)!");
-    registerScriptCommand("convert-to-simplified", "Преобразовать выделенный текст в упрощенные иероглифы (简体) / Convert to Simplified", convertToSimplified, "Преобразовано в упрощенные иероглифы (简体)!");
+    registerScriptCommand("convert-to-traditional", t("commands.to_traditional"), convertToTraditional, t("ui.converted_traditional"));
+    registerScriptCommand("convert-to-simplified", t("commands.to_simplified"), convertToSimplified, t("ui.converted_simplified"));
 
     // 20. Speak Selected Text (TTS Cantonese / Mandarin)
     this.addCommand({
       id: "speak-selected-text",
-      name: "Озвучить выделенный фрагмент текста (TTS) / Speak Selected Text",
+      name: t("commands.speak_selection"),
       checkCallback: (checking: boolean) => {
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
         const sel = activeView?.editor?.getSelection().trim();
@@ -587,7 +587,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 21. Export Pleco Flashcards (.txt)
     this.addCommand({
       id: "export-pleco-flashcards",
-      name: "Экспорт словарика в Pleco (.txt) / Export Pleco Flashcards",
+      name: t("commands.export_pleco"),
       callback: () => {
         exportVocabularyFile(this.vocabulary.getItems(), "pleco");
       },
@@ -596,11 +596,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 22. Open Calligraphy Worksheets (米字格)
     this.addCommand({
       id: "open-calligraphy-worksheets",
-      name: "Открыть каллиграфические прописи (米字格) / Print Calligraphy Worksheets",
+      name: t("commands.worksheets"),
       callback: () => {
         const items = this.vocabulary.getItems();
         if (items.length === 0) {
-          new Notice("Словарик пока пуст! Добавьте слова ⭐.");
+          new Notice(t("ui.vocab_empty_words"));
           return;
         }
         new WorksheetModal(this.app, items).open();
@@ -610,7 +610,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 23. Quick Search Dictionary (Spotlight Modal)
     this.addCommand({
       id: "search-chinese-dictionary",
-      name: "Быстрый поиск в китайском словаре (Spotlight) / Search Chinese Dictionary",
+      name: t("commands.search"),
       callback: () => {
         new ChineseSearchModal(this.app, this).open();
       },
@@ -619,7 +619,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     // 24. Toggle Pin / Sticky Mode for Popover
     this.addCommand({
       id: "toggle-pin-popover",
-      name: "Закрепить или открепить карточку словаря (Pin/Sticky) / Toggle Pin Popover",
+      name: t("commands.toggle_pin"),
       checkCallback: (checking: boolean) => {
         if (!this.tooltip.getIsOpen()) return false;
         if (checking) return true;
@@ -1920,11 +1920,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
    */
   public lookupAtEditorCursor(editor: Editor): void {
     if (!this.settings.enabled) {
-      new Notice("Словарь отключен. Включите его в настройках плагина.");
+      new Notice(t("ui.dict_disabled"));
       return;
     }
     if (!this.dictionary.isReady()) {
-      new Notice("Словарь еще загружается, пожалуйста, подождите...", 2000);
+      new Notice(t("ui.dict_loading"), 2000);
       return;
     }
 
@@ -2052,9 +2052,9 @@ export default class ChineseHoverDictPlugin extends Plugin {
           return;
         }
       }
-      new Notice("Иероглиф не найден под курсором / No Chinese character at cursor", 2000);
+      new Notice(t("ui.no_char_cursor"), 2000);
     } else {
-      new Notice("Иероглиф не найден под курсором / No Chinese character at cursor", 2000);
+      new Notice(t("ui.no_char_cursor"), 2000);
     }
   }
 
@@ -2066,7 +2066,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     const selection = win.getSelection();
     const selectedText = selection ? selection.toString().trim() : "";
     if (!selectedText) {
-      new Notice("Выделите слово для поиска / Select word to look up", 2000);
+      new Notice(t("ui.select_word"), 2000);
       return;
     }
 
@@ -2092,7 +2092,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
           bounds
         );
       } else {
-        new Notice(`Слово '${selectedText}' не найдено в словаре`, 2000);
+        new Notice(tf("ui.word_not_found", { word: selectedText }), 2000);
       }
     } else if (this.settings.enableReverseLookup) {
       const rev = this.dictionary.lookupReverse(selectedText, this.settings.reverseLookupLanguage);
@@ -2116,10 +2116,10 @@ export default class ChineseHoverDictPlugin extends Plugin {
           bounds
         );
       } else {
-        new Notice(`Перевод для '${selectedText}' не найден`, 2000);
+        new Notice(tf("ui.translation_not_found", { word: selectedText }), 2000);
       }
     } else {
-      new Notice("Выделите китайское слово для поиска / Select Chinese word to look up", 2000);
+      new Notice(t("ui.select_chinese_word"), 2000);
     }
   }
 
@@ -2178,7 +2178,9 @@ export default class ChineseHoverDictPlugin extends Plugin {
     this.updateReaderStatusBar();
     this.applyCurrentFont();
     new Notice(
-      `Режим быстрого чтения: ${this.settings.readerMode ? "ВКЛ (ON) 🏮" : "ВЫКЛ (OFF)"}`
+      tf("ui.reader_mode", {
+        state: t(this.settings.readerMode ? "ui.reader_on" : "ui.reader_off"),
+      })
     );
   }
 
@@ -2190,11 +2192,11 @@ export default class ChineseHoverDictPlugin extends Plugin {
     if (ctx?.word) {
       this.tooltip.playSpeech(ctx.word, this.settings);
       if (!this.tooltip.getIsOpen()) {
-        new Notice(`Озвучивание: ${ctx.word}`);
+        new Notice(tf("ui.tts_word", { word: ctx.word }));
       }
       return;
     }
-    new Notice("Нет слова для озвучивания / No active word to pronounce");
+    new Notice(t("ui.no_word_pronounce"));
   }
 
   /**
@@ -2210,7 +2212,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       this.tooltip.copyEntryDirect(ctx.match, this.settings);
       return;
     }
-    new Notice("Нет слова для копирования / No active word to copy");
+    new Notice(t("ui.no_word_copy"));
   }
 
   /**
@@ -2219,7 +2221,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
   public async createActiveWordNote(): Promise<void> {
     const ctx = this.resolveActiveWordContext();
     if (!ctx?.word) {
-      new Notice("Нет активного слова для создания заметки.");
+      new Notice(t("ui.no_word_note"));
       return;
     }
 
@@ -2253,11 +2255,10 @@ export default class ChineseHoverDictPlugin extends Plugin {
     }
     await this.saveSettings();
 
-    const label =
-      this.settings.dialect === "cantonese"
-        ? "Гуандунхуа / Кантонский (廣東話)"
-        : "Путунхуа / Мандарин (普通话)";
-    new Notice(`Диалект озвучки: ${label}`);
+    const label = t(
+      this.settings.dialect === "cantonese" ? "ui.dialect_cantonese" : "ui.dialect_mandarin"
+    );
+    new Notice(tf("ui.dialect_notice", { label }));
 
     if (this.tooltip.getIsOpen()) {
       this.tooltip.refresh(this.settings);
@@ -2275,17 +2276,17 @@ export default class ChineseHoverDictPlugin extends Plugin {
       "dialect_auto",
     ];
     const names: Record<PhoneticDisplay, string> = {
-      both: "И пиньинь, и ютпинг (Pinyin / Jyutping)",
-      pinyin: "Только пиньинь (Pinyin only)",
-      jyutping: "Только ютпинг (Jyutping only)",
-      dialect_auto: "Авто по диалекту (Auto by Dialect)",
+      both: t("ui.phonetics_both"),
+      pinyin: t("ui.phonetics_pinyin"),
+      jyutping: t("ui.phonetics_jyutping"),
+      dialect_auto: t("ui.phonetics_auto"),
     };
     const currentIndex = modes.indexOf(this.settings.phoneticDisplay);
     const nextMode = modes[(currentIndex + 1) % modes.length];
     this.settings.phoneticDisplay = nextMode;
     await this.saveSettings();
 
-    new Notice(`Отображение фонетики: ${names[nextMode]}`);
+    new Notice(tf("ui.phonetics_notice", { name: names[nextMode] }));
 
     if (this.tooltip.getIsOpen()) {
       this.tooltip.refresh(this.settings);
@@ -2434,7 +2435,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
       this.refreshVocabularyViews();
       return;
     }
-    new Notice("Нет слова для добавления в словарик / No active word to star");
+    new Notice(t("ui.no_word_star"));
   }
 
   /**
@@ -2450,10 +2451,8 @@ export default class ChineseHoverDictPlugin extends Plugin {
       text: "🏮",
       attr: {
         type: "button",
-        "aria-label": isReader ? "Выключить режим чтения" : "Включить режим чтения",
-        title: isReader
-          ? "Режим чтения ВКЛ. Нажмите, чтобы выключить."
-          : "Режим чтения ВЫКЛ. Нажмите, чтобы включить.",
+        "aria-label": isReader ? t("ui.reader_on_label") : t("ui.reader_off_label"),
+        title: isReader ? t("ui.reader_on_title") : t("ui.reader_off_title"),
       },
     });
     iconBtn.addEventListener("click", (e) => {
@@ -2468,7 +2467,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     const decBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-btn",
       text: "A−",
-      attr: { type: "button", title: "Уменьшить размер китайских иероглифов" },
+      attr: { type: "button", title: t("ui.font_decrease") },
     });
     decBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2479,7 +2478,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     const scaleBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-scale",
       text: `${scale}%`,
-      attr: { type: "button", title: "Сбросить размер китайского шрифта (100%)" },
+      attr: { type: "button", title: t("ui.font_reset") },
     });
     scaleBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2489,7 +2488,7 @@ export default class ChineseHoverDictPlugin extends Plugin {
     const incBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-btn",
       text: "A+",
-      attr: { type: "button", title: "Увеличить размер китайских иероглифов" },
+      attr: { type: "button", title: t("ui.font_increase") },
     });
     incBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2500,17 +2499,17 @@ export default class ChineseHoverDictPlugin extends Plugin {
     const fontLabel =
       activePreset === "custom" && this.settings.readerModeCustomFont?.trim()
         ? this.settings.readerModeCustomFont.trim()
-        : CHINESE_FONT_SHORT_LABELS[activePreset] || "Обычный";
+        : getChineseFontShortLabels()[activePreset] || t("ui.font_default_short");
 
     const fontBtn = containerEl.createEl("button", {
       cls: "ch-reader-sb-font",
       text: `${fontLabel} ▾`,
-      attr: { type: "button", title: "Выбрать вид китайского шрифта для режима чтения" },
+      attr: { type: "button", title: t("ui.font_choose") },
     });
     fontBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       const menu = new Menu();
-      for (const item of CHINESE_FONT_MENU_ITEMS) {
+      for (const item of getChineseFontMenuItems()) {
         menu.addItem((mi) => {
           const title =
             item.id === "custom" && this.settings.readerModeCustomFont?.trim()

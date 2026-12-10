@@ -1,10 +1,12 @@
 import { LanguageMeta, SupportedLanguage } from "./types.ts";
 import { LOCALES } from "./locales.ts";
 import { SETTINGS_LOCALES } from "./settings-locales.ts";
+import { UI_LOCALES } from "./ui-locales.ts";
 
 export * from "./types.ts";
 export * from "./locales.ts";
 export * from "./settings-locales.ts";
+export * from "./ui-locales.ts";
 
 export const SUPPORTED_LANGUAGES: LanguageMeta[] = [
   { code: "en", name: "English", nativeName: "English", flag: "🇬🇧" },
@@ -32,10 +34,29 @@ export const SUPPORTED_LANGUAGES: LanguageMeta[] = [
 /**
  * Automatically detects the current Obsidian application locale.
  */
+/**
+ * Returns the language explicitly chosen in Obsidian settings.
+ *
+ * `moment.locale()` and `navigator.language` follow the operating system and
+ * can disagree with Obsidian's UI language (e.g. an English UI on a Russian
+ * OS). Obsidian persists the chosen UI language in localStorage, so that value
+ * is authoritative when present.
+ */
+function getObsidianUiLanguage(): string {
+  try {
+    return window.localStorage?.getItem("language") || "";
+  } catch {
+    // localStorage can be unavailable in restricted environments
+    return "";
+  }
+}
+
 export function detectObsidianLocale(): SupportedLanguage {
+  const uiLang = getObsidianUiLanguage();
   const momentLocale = (window as unknown as { moment?: { locale?: () => string } }).moment?.locale?.() || "";
   const navLang = (typeof navigator !== "undefined" ? navigator.language : "").toLowerCase();
-  const raw = (momentLocale || navLang || "en").toLowerCase();
+  // Obsidian UI language wins; OS/browser locale is only a last resort.
+  const raw = (uiLang || momentLocale || navLang || "en").replace(/_/g, "-").toLowerCase();
 
   if (raw === "zh-tw" || raw === "zh-hk" || raw.includes("hant")) return "zh-TW";
   if (raw.startsWith("zh")) return "zh-CN";
@@ -85,7 +106,14 @@ export function t(key: string, langOverride?: string): string {
     ? (langOverride as SupportedLanguage)
     : currentActiveLanguage;
 
-  // 1. Check specialized settings locales if key begins with 'settings.'
+  // 1. Runtime UI strings live in a separate map and fall back to English.
+  //    This keeps new strings out of the 20-language bundles.
+  const uiValue = UI_LOCALES[lang]?.[key] ?? UI_LOCALES.en?.[key];
+  if (typeof uiValue === "string" && uiValue.length > 0) {
+    return uiValue;
+  }
+
+  // 2. Check specialized settings locales if key begins with 'settings.'
   if (key.startsWith("settings.")) {
     const sub = key.slice("settings.".length);
     const val = SETTINGS_LOCALES[lang]?.[sub] ||
@@ -125,4 +153,23 @@ export function t(key: string, langOverride?: string): string {
   }
 
   return typeof enCur === "string" ? enCur : key;
+}
+
+/**
+ * Translates a key and substitutes `{name}` placeholders.
+ *
+ * @example tf("ui.anki_sync_done", { count: 12 })
+ */
+export function tf(
+  key: string,
+  params?: Record<string, string | number>,
+  langOverride?: string
+): string {
+  let text = t(key, langOverride);
+  if (params) {
+    for (const [name, value] of Object.entries(params)) {
+      text = text.split(`{${name}}`).join(String(value));
+    }
+  }
+  return text;
 }

@@ -1,5 +1,6 @@
 import { App, Modal, requestUrl } from "obsidian";
 import { convertToSimplified } from "./converter.ts";
+import { t, tf } from "./i18n/index.ts";
 
 interface HanziData {
   strokes: string[];
@@ -52,7 +53,7 @@ export class StrokeOrderModal extends Modal {
     const canvas = this.contentEl.querySelector(".ch-dict-stroke-canvas");
     if (canvas) {
       canvas.empty();
-      canvas.createDiv({ cls: "ch-dict-stroke-loading", text: `Загрузка черт для ${char}...` });
+      canvas.createDiv({ cls: "ch-dict-stroke-loading", text: tf("stroke.loading", { char }) });
     }
 
     if (StrokeOrderModal.charCache.has(char)) {
@@ -120,7 +121,7 @@ export class StrokeOrderModal extends Modal {
         };
       });
     } else {
-      header.createEl("h3", { text: `Порядок черт: ${this.getCurrChar()}` });
+      header.createEl("h3", { text: tf("stroke.title", { char: this.getCurrChar() }) });
     }
 
     // 2. Main Calligraphy Grid (米字格 Mizige)
@@ -131,11 +132,11 @@ export class StrokeOrderModal extends Modal {
 
     const playBtn = controls.createEl("button", {
       cls: "mod-cta",
-      text: "▶ Анимация",
+      text: t("stroke.animate"),
     });
     playBtn.onclick = () => this.toggleAnimation(playBtn);
 
-    const prevBtn = controls.createEl("button", { text: "⏮ Шаг назад" });
+    const prevBtn = controls.createEl("button", { text: t("stroke.step_back") });
     prevBtn.onclick = () => {
       this.stopAnimation();
       if (this.currentStrokeStep > 0) {
@@ -144,7 +145,7 @@ export class StrokeOrderModal extends Modal {
       }
     };
 
-    const nextBtn = controls.createEl("button", { text: "Шаг вперед ⏭" });
+    const nextBtn = controls.createEl("button", { text: t("stroke.step_forward") });
     nextBtn.onclick = () => {
       this.stopAnimation();
       if (this.hanziData && this.currentStrokeStep < this.hanziData.strokes.length) {
@@ -153,7 +154,7 @@ export class StrokeOrderModal extends Modal {
       }
     };
 
-    const resetBtn = controls.createEl("button", { text: "↺ Показать всё" });
+    const resetBtn = controls.createEl("button", { text: t("stroke.show_all") });
     resetBtn.onclick = () => {
       this.stopAnimation();
       if (this.hanziData) {
@@ -231,7 +232,7 @@ export class StrokeOrderModal extends Modal {
 
     // Counter badge (e.g. "Черта 4 из 7")
     const counter = canvas.createDiv({ cls: "ch-dict-stroke-counter" });
-    counter.setText(`Черта ${visibleCount} из ${totalStrokes}`);
+    counter.setText(tf("stroke.count", { current: visibleCount, total: totalStrokes }));
   }
 
   private renderFallback(char: string): void {
@@ -243,14 +244,14 @@ export class StrokeOrderModal extends Modal {
     box.createDiv({ cls: "ch-dict-stroke-fallback-char", text: char });
     box.createDiv({
       cls: "ch-dict-stroke-fallback-note",
-      text: "Каллиграфический стандарт (Офлайн-режим)",
+      text: t("stroke.standard"),
     });
   }
 
   private toggleAnimation(btn: HTMLButtonElement): void {
     if (this.isAnimating) {
       this.stopAnimation();
-      btn.setText("▶ Анимация");
+      btn.setText(t("stroke.animate"));
     } else {
       this.startAnimation(btn);
     }
@@ -261,7 +262,7 @@ export class StrokeOrderModal extends Modal {
     this.stopAnimation();
     this.isAnimating = true;
     this.currentStrokeStep = 0;
-    btn.setText("⏸ Пауза");
+    btn.setText(t("stroke.pause"));
 
     const total = this.hanziData.strokes.length;
     const step = () => {
@@ -272,7 +273,7 @@ export class StrokeOrderModal extends Modal {
       } else {
         this.stopAnimation();
         this.renderSvg();
-        btn.setText("▶ Анимация");
+        btn.setText(t("stroke.animate"));
       }
     };
     step();

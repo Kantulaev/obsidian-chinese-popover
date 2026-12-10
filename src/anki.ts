@@ -1,5 +1,6 @@
 import { Notice, requestUrl } from "obsidian";
 import type { VocabularyItem } from "./vocabulary.ts";
+import { t } from "./i18n/index.ts";
 
 export interface AnkiConnectSettings {
   enabled: boolean;
@@ -91,7 +92,7 @@ export async function addNoteToAnki(
     }
     return true;
   } catch {
-    new Notice("Не удалось подключиться к AnkiConnect. Проверьте запущен ли Anki и включен ли плагин AnkiConnect.", 4000);
+    new Notice(t("anki.connect_failed"), 4000);
     return false;
   }
 }

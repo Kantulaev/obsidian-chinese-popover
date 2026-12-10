@@ -5,7 +5,7 @@ import { formatPinyin } from "./pinyin.ts";
 import { getHskBadgeInfo } from "./hsk.ts";
 import { detectPinyinTone, getToneColor } from "./tones.ts";
 import { getRussianDefinitions } from "./russian-dict.ts";
-import { getActiveLanguage } from "./i18n/index.ts";
+import { getActiveLanguage, t } from "./i18n/index.ts";
 
 export interface SearchMatchItem {
   word: string;
@@ -42,8 +42,8 @@ export class ChineseSearchModal extends SuggestModal<SearchMatchItem> {
   constructor(app: App, plugin: ChineseHoverDictPlugin) {
     super(app);
     this.plugin = plugin;
-    this.setPlaceholder("Поиск по словарю: иероглифы (你好), пиньинь (nihao) или перевод (привет / hello)...");
-    this.emptyStateText = "Ничего не найдено в словаре";
+    this.setPlaceholder(t("search.placeholder"));
+    this.emptyStateText = t("search.empty");
   }
 
   getSuggestions(query: string): SearchMatchItem[] {
@@ -154,17 +154,17 @@ export class ChineseSearchModal extends SuggestModal<SearchMatchItem> {
 
     const kbdNavigate = legend.createSpan();
     kbdNavigate.createEl("kbd", { text: "↑↓" });
-    kbdNavigate.createSpan({ text: " Навигация" });
+    kbdNavigate.createSpan({ text: ` ${t("search.nav")}` });
 
     const kbdSelect = legend.createSpan();
     kbdSelect.createEl("kbd", { text: "↵" });
-    kbdSelect.createSpan({ text: " Открыть карточку" });
+    kbdSelect.createSpan({ text: ` ${t("search.open")}` });
 
     const kbdClose = legend.createSpan();
     kbdClose.createEl("kbd", { text: "esc" });
-    kbdClose.createSpan({ text: " Закрыть" });
+    kbdClose.createSpan({ text: ` ${t("search.close")}` });
 
-    footer.createSpan({ text: "Словарь CC-CEDICT" });
+    footer.createSpan({ text: t("search.dict_title") });
   }
 
   renderSuggestion(item: SearchMatchItem, el: HTMLElement): void {

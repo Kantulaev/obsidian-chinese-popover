@@ -11,7 +11,7 @@ import { groupDefinitionsByPos } from "./pos.ts";
 import { getRawDefinitionsList } from "./russian-dict.ts";
 import { detectPinyinTone, detectJyutpingTone, getToneColor } from "./tones.ts";
 import { getCharacterComponents, getCharacterRadical, getRadicalMeaning } from "./radicals.ts";
-import { t, getActiveLanguage } from "./i18n/index.ts";
+import { t, tf, getActiveLanguage } from "./i18n/index.ts";
 import { formatPhoneticLabel } from "./utils.ts";
 
 export interface ContentBounds {
@@ -450,7 +450,7 @@ export class DictTooltip {
 
     // Subtle Apple-style drag grabber pill at the top of the card
     const grabber = mainCard.createDiv({ cls: "ch-dict-drag-grabber" });
-    grabber.setAttribute("title", "Потяните, чтобы переместить карточку / Drag to move");
+    grabber.setAttribute("title", t("tooltip.drag_hint"));
     this.setupDraggable(grabber, settings);
 
     // Reverse dictionary banner & alternative candidate chips
@@ -469,7 +469,7 @@ export class DictTooltip {
             text: altWord,
             attr: {
               type: "button",
-              title: isCurrent ? altWord : `Переключить на "${altWord}"`,
+              title: isCurrent ? altWord : tf("ui.switch_to", { word: altWord }),
             },
           });
           if (!isCurrent) {
@@ -502,8 +502,8 @@ export class DictTooltip {
       cls: "ch-dict-pill ch-dict-clickable-word",
       attr: {
         title: isCantonese
-          ? `Нажмите, чтобы прослушать на кантонском (廣東話, ${settings.speechSpeed}x)`
-          : `Нажмите, чтобы прослушать на путунхуа (普通话, ${settings.speechSpeed}x)`,
+          ? tf("ui.listen_canto", { speed: settings.speechSpeed })
+          : tf("ui.listen_mando", { speed: settings.speechSpeed }),
       },
     });
 
@@ -556,8 +556,8 @@ export class DictTooltip {
         attr: {
           "aria-label": "Pronounce word",
           title: isCantonese
-            ? `Гуандунхуа (zh-yue, ${settings.speechSpeed}x)`
-            : `Путунхуа (zh-CN, ${settings.speechSpeed}x)`,
+            ? tf("ui.audio_canto", { speed: settings.speechSpeed })
+            : tf("ui.audio_mando", { speed: settings.speechSpeed }),
         },
       });
       audioBtn.addEventListener("click", (e) => {
@@ -748,7 +748,7 @@ export class DictTooltip {
         groupEl.createSpan({
           cls: `ch-dict-pos-tag ${group.posClass}`,
           text: group.posLabel,
-          attr: { title: `${t("tooltip.pos") || "Часть речи"}: ${group.posLabel}` },
+          attr: { title: `${t("tooltip.pos")}: ${group.posLabel}` },
         });
       }
 
@@ -837,8 +837,8 @@ export class DictTooltip {
             cls: "ch-dict-decomp-drawer-audio",
             text: "🔊",
             attr: {
-              title: `${t("tooltip.audio") || "Озвучить"} ${targetChar}`,
-              "aria-label": `${t("tooltip.audio") || "Озвучить"} ${targetChar}`,
+              title: `${t("tooltip.audio")} ${targetChar}`,
+              "aria-label": `${t("tooltip.audio")} ${targetChar}`,
             },
           });
           audioBtn.addEventListener("click", (e) => {

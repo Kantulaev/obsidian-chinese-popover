@@ -12,7 +12,7 @@ import {
 } from "./dict-packs.ts";
 import { countCodePoints, HAN_CHAR_RE } from "./utils.ts";
 import { getRussianDefinitions } from "./russian-dict.ts";
-import { getActiveLanguage } from "./i18n/index.ts";
+import { getActiveLanguage, t, tf } from "./i18n/index.ts";
 import {
   sortEntriesByPinyinFrequency,
 } from "./pinyin-frequency.ts";
@@ -771,7 +771,7 @@ export class DictionaryManager {
     const dictPath = `${dictsFolder}/cedict.json`;
 
     if (!isSilent) {
-      new Notice("Chinese Popover: Загрузка словаря... / Downloading dictionary database...", 4000);
+      new Notice(t("dict.downloading"), 4000);
     }
 
     try {
@@ -786,13 +786,18 @@ export class DictionaryManager {
       this.isLoaded = true;
       const count = Object.keys(this.data).length;
       if (!isSilent) {
-        new Notice(`Chinese Popover: Словарь успешно загружен (${count} слов)!`, 5000);
+        new Notice(tf("dict.downloaded", { count }), 5000);
       }
       return true;
     } catch (err) {
       console.warn("[Chinese Dict] Failed to download dictionary file:", err);
       if (!isSilent) {
-        new Notice(`Chinese Popover: Не удалось загрузить словарь. Ошибка: ${(err as Error)?.message || "Сетевая ошибка"}`, 5000);
+        new Notice(
+          tf("dict.failed", {
+            error: (err as Error)?.message || t("dict.network_error"),
+          }),
+          5000
+        );
       }
       return false;
     }
@@ -831,7 +836,7 @@ export class DictionaryManager {
         this.data = Object.assign({}, FALLBACK_DICT, CANTONESE_CORE_DICT);
         this.sortedEntriesCache = new WeakSet<DictEntry[]>();
         this.buildIndexes();
-        new Notice("Chinese Popover: Словарь CC-CEDICT удален с диска.", 4000);
+        new Notice(t("dict.deleted"), 4000);
         return true;
       }
       return false;

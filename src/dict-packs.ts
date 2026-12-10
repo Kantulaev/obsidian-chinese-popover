@@ -4,6 +4,7 @@
  */
 
 import { DataAdapter, Notice, requestUrl } from "obsidian";
+import { t, tf } from "./i18n/index.ts";
 export { MULTILANG_CORE_VOCAB } from "./multilang-data.ts";
 
 export interface DictPackInfo {
@@ -62,7 +63,7 @@ export const DICT_PACKS: DictPackInfo[] = [
   packEntry("pl", "Polish", "Polski (Słownik chińsko-polski)", "🇵🇱", "Praktyczny słownik chińsko-polski & HSK", "279 000+", "~11.2 MB", "dict-pl.json"),
   packEntry("nl", "Dutch", "Nederlands (Chinees-Nederlands Woordenboek)", "🇳🇱", "Chinees-Nederlands Handwoordenboek & HSK", "290 000+", "~11.2 MB", "dict-nl.json"),
   packEntry("uk", "Ukrainian", "Українська (Китайсько-український словник)", "🇺🇦", "Сучасний китайсько-український словник & HSK", "214 000+", "~10.9 MB", "dict-uk.json"),
-  packEntry("hi", "Hindi", "हिन्दी (चीनी-हिन्दी शब्दкоश)", "🇮🇳", "आधुनिक चीनी-हिन्दी शब्दकोश", "39 000+", "~2.1 MB", "dict-hi.json"),
+  packEntry("hi", "Hindi", "हिन्दी (चीनी-हिन्दी शब्दकोश)", "🇮🇳", "आधुनिक चीनी-हिन्दी शब्दकोश", "39 000+", "~2.1 MB", "dict-hi.json"),
   packEntry("zh-CN", "Simplified Chinese", "现代汉语规范释义 (新华字典)", "🇨🇳", "现代汉语词典 / 新华字典 / 规范语料库", "287 000+", "~18.0 MB", "dict-zh-cn.json"),
   packEntry("zh-TW", "Traditional Chinese", "國語辭典 / 繁體注釋 (教育部版)", "🇹🇼", "國語辭典教育部修訂版", "287 000+", "~18.0 MB", "dict-zh-tw.json"),
 ];
@@ -136,7 +137,7 @@ export async function downloadDictPack(
   if (!pack) return false;
 
   const targetPath = getDictPackFilePath(pluginDir, pack.fileName);
-  new Notice(`Chinese Popover: Загрузка словаря ${pack.flag} ${pack.name}...`, 4000);
+  new Notice(tf("dict.loading_pack", { flag: pack.flag, name: pack.name }), 4000);
 
   try {
     const dictsFolder = `${pluginDir}/dicts`;
@@ -150,11 +151,17 @@ export async function downloadDictPack(
     );
 
     await adapter.write(targetPath, text);
-    new Notice(`Chinese Popover: Словарь ${pack.flag} ${pack.name} успешно загружен!`, 5000);
+    new Notice(tf("dict.loaded_pack", { flag: pack.flag, name: pack.name }), 5000);
     return true;
   } catch (err) {
     console.warn(`[Chinese Dict] Failed to download pack ${packId}:`, err);
-    new Notice(`Chinese Popover: Не удалось загрузить ${pack.name}. Ошибка: ${(err as Error)?.message || "Сетевая ошибка"}`, 5000);
+    new Notice(
+      tf("dict.failed_pack", {
+        name: pack.name,
+        error: (err as Error)?.message || t("dict.network_error"),
+      }),
+      5000
+    );
     return false;
   }
 }
@@ -180,7 +187,7 @@ export async function deleteDictPack(
   }
 
   if (deleted) {
-    new Notice(`Chinese Popover: Словарь ${pack.flag} ${pack.name} удален с диска.`, 4000);
+    new Notice(tf("dict.deleted_pack", { flag: pack.flag, name: pack.name }), 4000);
   }
   return deleted;
 }

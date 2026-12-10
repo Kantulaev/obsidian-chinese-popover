@@ -1,5 +1,6 @@
 import { App, Modal, Notice } from "obsidian";
 import type { VocabularyItem } from "./vocabulary.ts";
+import { t, tf } from "./i18n/index.ts";
 
 export class WorksheetModal extends Modal {
   private items: VocabularyItem[];
@@ -15,12 +16,12 @@ export class WorksheetModal extends Modal {
     contentEl.addClass("ch-worksheet-modal");
 
     const header = contentEl.createDiv({ cls: "ch-worksheet-header" });
-    header.createEl("h3", { text: "📝 Прописи по иероглифам (米字格 Mizige)" });
+    header.createEl("h3", { text: t("worksheet.title") });
 
     const btnRow = header.createDiv({ cls: "ch-worksheet-actions" });
     const printBtn = btnRow.createEl("button", {
       cls: "mod-cta",
-      text: "🖨️ Печать / Сохранить в PDF",
+      text: t("worksheet.print"),
     });
     printBtn.addEventListener("click", () => {
       this.printWorksheet();
@@ -38,13 +39,19 @@ export class WorksheetModal extends Modal {
     container.empty();
 
     if (this.items.length === 0) {
-      container.createDiv({ text: "Нет слов для создания прописей. Добавьте слова в словарик!" });
+      container.createDiv({ text: t("worksheet.no_words") });
       return;
     }
 
     const sheet = container.createDiv({ cls: "ch-worksheet-sheet" });
-    sheet.createEl("h2", { cls: "ch-worksheet-title", text: "汉字练习本 • Тетрадь прописей по китайскому языку" });
-    sheet.createDiv({ cls: "ch-worksheet-meta", text: `Дата: ${new Date().toLocaleDateString()} • Имя: ____________________ • Всего слов: ${this.items.length}` });
+    sheet.createEl("h2", { cls: "ch-worksheet-title", text: t("worksheet.print_title") });
+    sheet.createDiv({
+      cls: "ch-worksheet-meta",
+      text: tf("worksheet.print_meta", {
+        date: new Date().toLocaleDateString(),
+        count: this.items.length,
+      }),
+    });
 
     for (const item of this.items) {
       const chars = Array.from(item.word).filter((c) => /\p{Script=Han}/u.test(c));
@@ -97,7 +104,7 @@ export class WorksheetModal extends Modal {
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!doc) {
       iframe.remove();
-      new Notice("Не удалось открыть окно печати.");
+      new Notice(t("worksheet.print_failed"));
       return;
     }
 

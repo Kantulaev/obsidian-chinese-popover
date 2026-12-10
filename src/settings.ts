@@ -712,8 +712,8 @@ export class ChineseDictSettingTab extends PluginSettingTab {
 
     this.addSlider(
       containerEl,
-      "Размер иероглифов в режиме чтения (%)",
-      "Увеличивает только китайские иероглифы в режиме чтения (русский, английский и пиньинь остаются обычного размера).",
+      t("settings.reader_font_scale_label"),
+      t("settings.reader_font_scale_desc"),
       80,
       220,
       10,
@@ -861,7 +861,7 @@ export class ChineseDictSettingTab extends PluginSettingTab {
         btn.setButtonText(t("settings.worksheets_btn")).onClick(() => {
           const items = this.plugin.vocabulary.getItems();
           if (items.length === 0) {
-            new Notice("Словарик пуст! Сначала добавьте слова звёздочкой ⭐.");
+            new Notice(t("ui.vocab_empty_star"));
             return;
           }
           new WorksheetModal(this.app, items).open();

@@ -4,6 +4,7 @@ import { generateAnkiTsv } from "./anki.ts";
 import { generatePlecoFlashcards } from "./pleco.ts";
 import { getLocalDateString, type VocabularyItem } from "./vocabulary.ts";
 import type { ChineseDialect, PhoneticDisplay } from "./settings.ts";
+import { t, tf } from "./i18n/index.ts";
 
 /** Pre-compiled regex matching one or more Chinese Hanzi characters */
 export const HAN_CHAR_RE = /\p{Script=Han}/u;
@@ -55,7 +56,7 @@ export function downloadTextFile(
 export function exportVocabularyFile(
   items: VocabularyItem[],
   format: "anki" | "pleco",
-  emptyNotice: string = "Словарик пуст! Сначала добавьте слова звёздочкой ⭐."
+  emptyNotice: string = t("ui.vocab_empty_star")
 ): boolean {
   if (!items || items.length === 0) {
     new Notice(emptyNotice);
@@ -70,7 +71,7 @@ export function exportVocabularyFile(
       tsv,
       "text/tab-separated-values;charset=utf-8;"
     );
-    new Notice(`Экспортировано ${items.length} слов в TSV файл для Anki!`);
+    new Notice(tf("ui.exported_anki", { count: items.length }));
   } else {
     const txt = generatePlecoFlashcards(items);
     downloadTextFile(
@@ -78,7 +79,7 @@ export function exportVocabularyFile(
       txt,
       "text/plain;charset=utf-8;"
     );
-    new Notice(`Экспортировано ${items.length} слов для Pleco!`);
+    new Notice(tf("ui.exported_pleco", { count: items.length }));
   }
   return true;
 }

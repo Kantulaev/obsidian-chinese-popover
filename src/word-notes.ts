@@ -10,6 +10,7 @@ import { getHskLevel } from "./hsk.ts";
 import { inferPartsOfSpeech, formatPosBadge } from "./pos.ts";
 import { getRussianDefinitions } from "./russian-dict.ts";
 import { getLocalDateString } from "./vocabulary.ts";
+import { getActiveLanguage, t, tf } from "./i18n/index.ts";
 
 export interface WordNoteOptions {
   folderPath: string; // e.g. "Chinese/Words"
@@ -42,7 +43,7 @@ export async function createWordNote(
   const fileName = folder ? `${folder}/${safeWord}.md` : `${safeWord}.md`;
 
   if (await adapter.exists(fileName)) {
-    new Notice(`Заметка для "${word}" уже существует в ${fileName}`);
+    new Notice(tf("notes.exists", { word, file: fileName }));
     const existing = app.vault.getAbstractFileByPath(fileName);
     if (existing instanceof TFile && options.openAfterCreation) {
       await app.workspace.getLeaf(false).openFile(existing);
@@ -56,8 +57,9 @@ export async function createWordNote(
   const trad = firstEntry?.traditional && firstEntry.traditional !== word ? firstEntry.traditional : "";
   const hsk = getHskLevel(word);
   const posList = inferPartsOfSpeech(word, match.entries.flatMap((e) => e.definitions));
-  const posStr = formatPosBadge(posList, "ru");
-  const ruDefs = getRussianDefinitions(word);
+  const activeLang = getActiveLanguage();
+  const posStr = formatPosBadge(posList, activeLang === "ru" ? "ru" : "en");
+  const ruDefs = activeLang === "ru" ? getRussianDefinitions(word) : null;
 
   const defLines = (ruDefs && ruDefs.length > 0 ? ruDefs : match.entries.flatMap((e) => e.definitions))
     .slice(0, 5)
@@ -83,11 +85,11 @@ export async function createWordNote(
     `# ${word} ${trad ? `(${trad})` : ""} \`${pinyin}\``,
     jyutping ? `> 粵: \`${jyutping}\` • ${posStr}` : `> ${posStr}`,
     ``,
-    `### Значения / Definitions:`,
+    t("notes.definitions"),
     defLines,
     ``,
-    contextSentence ? `### Контекст употребления:\n> *“${contextSentence}”*\n` : null,
-    `### Связанные слова и заметки:`,
+    contextSentence ? tf("notes.context", { sentence: contextSentence }) : null,
+    t("notes.related"),
     `- `,
     ``,
   ]
@@ -96,13 +98,13 @@ export async function createWordNote(
 
   try {
     const createdFile = await app.vault.create(fileName, content);
-    new Notice(`Создана заметка слова: ${fileName}`);
+    new Notice(tf("notes.created", { file: fileName }));
     if (options.openAfterCreation) {
       await app.workspace.getLeaf(false).openFile(createdFile);
     }
     return createdFile;
   } catch (err) {
-    new Notice(`Не удалось создать заметку: ${err}`);
+    new Notice(tf("notes.failed", { error: String(err) }));
     return null;
   }
 }

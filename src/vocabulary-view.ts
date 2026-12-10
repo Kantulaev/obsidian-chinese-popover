@@ -12,7 +12,7 @@ import { inferPartsOfSpeech, formatPosBadge } from "./pos.ts";
 import { getRussianDefinitions } from "./russian-dict.ts";
 import { createWordNote } from "./word-notes.ts";
 import { detectPinyinTone, detectJyutpingTone, getToneColor } from "./tones.ts";
-import { t, getActiveLanguage } from "./i18n/index.ts";
+import { t, tf, getActiveLanguage } from "./i18n/index.ts";
 
 export const VIEW_TYPE_CHINESE_VOCABULARY = "chinese-vocabulary-view";
 
@@ -39,7 +39,7 @@ export class ChineseVocabularyView extends ItemView {
   }
 
   override getDisplayText(): string {
-    return "Словарик / Chinese Vocabulary";
+    return t("vocab.title");
   }
 
   override getIcon(): string {
@@ -146,13 +146,13 @@ export class ChineseVocabularyView extends ItemView {
 
       if (this.plugin.settings.anki.enabled) {
         menu.addItem((i) =>
-          i.setTitle("🗃️ Синхронизировать с AnkiConnect")
+          i.setTitle(t("vocabview.sync_anki"))
             .setIcon("sync")
             .onClick(() => {
               void (async () => {
                 const items = this.plugin.vocabulary.getItems();
                 if (items.length === 0) {
-                  new Notice("Словарик пуст!");
+                  new Notice(t("ui.vocab_empty"));
                   return;
                 }
                 let addedCount = 0;
@@ -160,14 +160,14 @@ export class ChineseVocabularyView extends ItemView {
                   const ok = await addNoteToAnki(this.plugin.settings.anki, item);
                   if (ok) addedCount++;
                 }
-                new Notice(`Синхронизация завершена: ${addedCount} карточек добавлено в Anki.`);
+                new Notice(tf("ui.anki_sync_done_added", { count: addedCount }));
               })();
             })
         );
       }
 
       menu.addItem((i) =>
-        i.setTitle(`📱 ${t("vocab.export_pleco") || "Экспорт в Pleco (.txt)"}`)
+        i.setTitle(`📱 ${t("vocab.export_pleco")}`)
           .setIcon("smartphone")
           .onClick(() => {
             exportVocabularyFile(this.plugin.vocabulary.getItems(), "pleco");
@@ -175,12 +175,12 @@ export class ChineseVocabularyView extends ItemView {
       );
 
       menu.addItem((i) =>
-        i.setTitle("📝 Прописи для печати (米字格)")
+        i.setTitle(t("vocabview.worksheets"))
           .setIcon("pencil")
           .onClick(() => {
             const items = this.plugin.vocabulary.getItems();
             if (items.length === 0) {
-              new Notice("Словарик пока пуст! Добавьте слова ⭐.");
+              new Notice(t("ui.vocab_empty_words"));
               return;
             }
             new WorksheetModal(this.app, items).open();
@@ -190,7 +190,7 @@ export class ChineseVocabularyView extends ItemView {
       menu.addSeparator();
 
       menu.addItem((i) =>
-        i.setTitle("📄 Открыть файл словарика (.md)")
+        i.setTitle(t("vocabview.open_file"))
           .setIcon("file-text")
           .onClick(() => {
             void this.plugin.vocabulary.openMarkdownFile();
@@ -198,12 +198,12 @@ export class ChineseVocabularyView extends ItemView {
       );
 
       menu.addItem((i) =>
-        i.setTitle("🔄 Синхронизировать с файлом")
+        i.setTitle(t("vocabview.sync_file"))
           .setIcon("refresh-cw")
           .onClick(() => {
             void (async () => {
               const count = await this.plugin.vocabulary.importFromMarkdown();
-              new Notice(`Синхронизировано: ${count} слов`, 2000);
+              new Notice(tf("vocabview.synced", { count }), 2000);
               this.render();
             })();
           })
@@ -236,7 +236,7 @@ export class ChineseVocabularyView extends ItemView {
 
     const savedTabBtn = tabBar.createEl("button", {
       cls: `ch-vocab-tab-btn ${this.activeTab === "saved" ? "ch-vocab-tab-active" : ""}`,
-      text: `${t("vocab.tab_saved") || "⭐ Избранное"} (${allItems.length})`,
+      text: `${t("vocab.tab_saved")} (${allItems.length})`,
     });
     savedTabBtn.addEventListener("click", () => {
       this.activeTab = "saved";
@@ -245,7 +245,7 @@ export class ChineseVocabularyView extends ItemView {
 
     const historyTabBtn = tabBar.createEl("button", {
       cls: `ch-vocab-tab-btn ${this.activeTab === "history" ? "ch-vocab-tab-active" : ""}`,
-      text: `${t("vocab.tab_history") || "🕒 Недавние"} (${historyItems.length})`,
+      text: `${t("vocab.tab_history")} (${historyItems.length})`,
     });
     historyTabBtn.addEventListener("click", () => {
       this.activeTab = "history";
@@ -302,7 +302,7 @@ export class ChineseVocabularyView extends ItemView {
 
     const listModeBtn = segmentedGroup.createEl("button", {
       cls: `ch-vocab-seg-btn ${!this.practiceMode ? "ch-vocab-seg-active" : ""}`,
-      text: t("vocab.mode_list") || "📋 Список",
+      text: t("vocab.mode_list"),
     });
     listModeBtn.addEventListener("click", () => {
       void (async () => {
@@ -319,7 +319,7 @@ export class ChineseVocabularyView extends ItemView {
 
     const cardsModeBtn = segmentedGroup.createEl("button", {
       cls: `ch-vocab-seg-btn ${this.practiceMode ? "ch-vocab-seg-active" : ""}`,
-      text: t("vocab.mode_cards") || "🎴 Карточки",
+      text: t("vocab.mode_cards"),
     });
     cardsModeBtn.addEventListener("click", () => {
       void (async () => {
@@ -336,14 +336,14 @@ export class ChineseVocabularyView extends ItemView {
 
     // Sort Cycle Button
     const sortLabels: Record<VocabularySort, string> = {
-      date_desc: "⏳ Новые",
-      date_asc: "⌛ Старые",
-      alpha: "🔤 А-Я",
+      date_desc: t("vocabview.sort_new"),
+      date_asc: t("vocabview.sort_old"),
+      alpha: t("vocabview.sort_alpha"),
     };
     const sortBtn = toolbar.createEl("button", {
       cls: "ch-vocab-sort-btn",
       text: sortLabels[this.sortBy],
-      attr: { title: "Сортировка (нажмите для переключения)" },
+      attr: { title: t("vocabview.sort_hint") },
     });
     sortBtn.addEventListener("click", () => {
       void (async () => {
@@ -365,8 +365,8 @@ export class ChineseVocabularyView extends ItemView {
     const dueCount = this.plugin.vocabulary.getDueItemsCount();
     const dueBtn = toolbar.createEl("button", {
       cls: `ch-vocab-due-filter-btn ${this.filterDueOnly ? "ch-vocab-due-active" : ""}`,
-      text: `🔁 К повторению (${dueCount})`,
-      attr: { title: "Показать только слова, требующие повторения (интервальное повторение SRS)" },
+      text: tf("vocabview.due", { count: dueCount }),
+      attr: { title: t("vocabview.due_hint") },
     });
     dueBtn.addEventListener("click", () => {
       this.filterDueOnly = !this.filterDueOnly;
@@ -433,14 +433,14 @@ export class ChineseVocabularyView extends ItemView {
       emptyWrap.createDiv({
         cls: "ch-vocab-empty-title",
         text: this.searchQuery
-          ? (t("vocab.empty_search") || "Ничего не найдено")
-          : (this.filterDueOnly ? (t("vocab.empty_due") || "На сегодня всё повторено! 🎉") : t("vocab.empty_title")),
+          ? t("vocab.empty_search")
+          : (this.filterDueOnly ? t("vocab.empty_due") : t("vocab.empty_title")),
       });
       emptyWrap.createDiv({
         cls: "ch-vocab-empty-desc",
         text: this.searchQuery
-          ? (t("vocab.empty_search_desc") || "Попробуйте изменить поисковый запрос")
-          : (this.filterDueOnly ? (t("vocab.empty_due_desc") || "Слов для повторения на сегодня нет. Отличная работа!") : t("vocab.empty_desc")),
+          ? t("vocab.empty_search_desc")
+          : (this.filterDueOnly ? t("vocab.empty_due_desc") : t("vocab.empty_desc")),
       });
       return;
     }
@@ -464,7 +464,7 @@ export class ChineseVocabularyView extends ItemView {
       hanziBox.createSpan({
         cls: "ch-vocab-trad-badge",
         text: `繁 ${item.traditional}`,
-        attr: { title: "Традиционные иероглифы (Traditional)" },
+        attr: { title: t("vocabview.trad_badge") },
       });
     }
 
@@ -475,7 +475,7 @@ export class ChineseVocabularyView extends ItemView {
         const hskBadge = hanziBox.createSpan({
           cls: "ch-vocab-hsk-badge",
           text: hsk.label,
-          attr: { title: `Официальный уровень HSK: ${hsk.level}` },
+          attr: { title: tf("vocabview.hsk_level", { level: hsk.level }) },
         });
         hskBadge.setCssProps({
           "--hsk-color": hsk.color,
@@ -490,8 +490,8 @@ export class ChineseVocabularyView extends ItemView {
       if (posList.length > 0) {
         hanziBox.createSpan({
           cls: "ch-vocab-pos-badge",
-          text: formatPosBadge(posList, this.plugin.settings.translationLanguage === "ru" ? "ru" : "en"),
-          attr: { title: `Часть речи: ${posList.join(", ")}` },
+          text: formatPosBadge(posList, getActiveLanguage() === "ru" ? "ru" : "en"),
+          attr: { title: tf("vocabview.pos_title", { list: posList.join(", ") }) },
         });
       }
     }
@@ -503,7 +503,7 @@ export class ChineseVocabularyView extends ItemView {
     const noteBtn = actionsBox.createEl("button", {
       cls: "ch-vocab-action-icon-btn",
       text: "📝",
-      attr: { title: "Создать атомную заметку слова (Zettelkasten Note)" },
+      attr: { title: t("vocabview.create_note") },
     });
     noteBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -539,7 +539,7 @@ export class ChineseVocabularyView extends ItemView {
       const strokeBtn = actionsBox.createEl("button", {
         cls: "ch-vocab-action-icon-btn",
         text: "🖌️",
-        attr: { title: "Порядок черт (Анимация написания)" },
+        attr: { title: t("vocabview.stroke_hint") },
       });
       strokeBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -553,8 +553,8 @@ export class ChineseVocabularyView extends ItemView {
       cls: `ch-vocab-audio-pill ${isCantonese ? "ch-vocab-audio-canto" : "ch-vocab-audio-mando"}`,
       attr: {
         title: isCantonese
-          ? `Озвучить на кантонском (廣東話, ${this.plugin.settings.speechSpeed}x)`
-          : `Озвучить на путунхуа (普通话, ${this.plugin.settings.speechSpeed}x)`,
+          ? tf("vocabview.say_canto", { speed: this.plugin.settings.speechSpeed })
+          : tf("vocabview.say_mando", { speed: this.plugin.settings.speechSpeed }),
       },
     });
     audioBtn.createSpan({ cls: "ch-vocab-audio-icon", text: "🔊" });
@@ -568,7 +568,7 @@ export class ChineseVocabularyView extends ItemView {
     const copyBtn = actionsBox.createEl("button", {
       cls: "ch-vocab-action-icon-btn",
       text: "📋",
-      attr: { title: "Скопировать карточку" },
+      attr: { title: t("vocabview.copy_card") },
     });
     copyBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -576,9 +576,9 @@ export class ChineseVocabularyView extends ItemView {
       navigator.clipboard.writeText(clipText).then(() => {
         copyBtn.setText("✓");
         window.setTimeout(() => copyBtn.setText("📋"), 1500);
-        new Notice(`Скопировано: ${item.word}`);
+        new Notice(tf("vocabview.copied", { word: item.word }));
       }).catch(() => {
-        new Notice(`Не удалось скопировать в буфер обмена`);
+        new Notice(t("vocabview.copy_failed"));
       });
     });
 
@@ -586,7 +586,7 @@ export class ChineseVocabularyView extends ItemView {
     const deleteBtn = actionsBox.createEl("button", {
       cls: "ch-vocab-action-icon-btn ch-vocab-delete-btn",
       text: "✕",
-      attr: { title: "Удалить из словарика" },
+      attr: { title: t("vocabview.delete") },
     });
     deleteBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -637,7 +637,7 @@ export class ChineseVocabularyView extends ItemView {
 
     if (isMasked) {
       const maskOverlay = defsContainer.createDiv({ cls: "ch-vocab-mask-overlay" });
-      maskOverlay.createSpan({ cls: "ch-vocab-mask-btn", text: "👁️ Нажмите для проверки" });
+      maskOverlay.createSpan({ cls: "ch-vocab-mask-btn", text: t("vocabview.reveal") });
       maskOverlay.addEventListener("click", (e) => {
         e.stopPropagation();
         this.revealedCardIds.add(item.id);
@@ -695,7 +695,7 @@ export class ChineseVocabularyView extends ItemView {
       const isDue = item.nextReviewDate <= todayStr;
       footer.createSpan({
         cls: `ch-vocab-srs-due-tag ${isDue ? "ch-vocab-is-due" : ""}`,
-        text: isDue ? "🔁 Повторить сегодня!" : `🔁 След: ${item.nextReviewDate}`,
+        text: isDue ? t("vocabview.review_today") : tf("vocabview.next_review", { date: item.nextReviewDate }),
       });
     }
   }
@@ -704,59 +704,59 @@ export class ChineseVocabularyView extends ItemView {
     if (card.querySelector(".ch-vocab-srs-bar")) return;
 
     const srsBar = card.createDiv({ cls: "ch-vocab-srs-bar" });
-    srsBar.createSpan({ cls: "ch-vocab-srs-label", text: "Оценка памяти (SRS):" });
+    srsBar.createSpan({ cls: "ch-vocab-srs-label", text: t("vocabview.srs_rating") });
     const srsBtns = srsBar.createDiv({ cls: "ch-vocab-srs-btns" });
 
     const btnAgain = srsBtns.createEl("button", {
       cls: "ch-vocab-srs-btn srs-again",
-      text: "🔴 Снова (1д)",
+      text: t("vocabview.again"),
     });
     btnAgain.addEventListener("click", (e) => {
       e.stopPropagation();
       void (async () => {
         await this.plugin.vocabulary.updateSrsRating(item.word, "again");
-        new Notice(`Запланировано на завтра (1 день): ${item.word}`);
+        new Notice(tf("vocabview.scheduled_tomorrow", { word: item.word }));
         this.renderList(listContainer);
       })();
     });
 
     const btnHard = srsBtns.createEl("button", {
       cls: "ch-vocab-srs-btn srs-hard",
-      text: "🟡 Трудно",
+      text: t("vocabview.hard"),
     });
     btnHard.addEventListener("click", (e) => {
       e.stopPropagation();
       void (async () => {
         await this.plugin.vocabulary.updateSrsRating(item.word, "hard");
-        new Notice(`Интервал обновлен (Трудно): ${item.word}`);
+        new Notice(tf("vocabview.interval_updated", { word: item.word }));
         this.renderList(listContainer);
       })();
     });
 
     const btnGood = srsBtns.createEl("button", {
       cls: "ch-vocab-srs-btn srs-good",
-      text: "🟢 Хорошо",
+      text: t("vocabview.good"),
     });
     btnGood.addEventListener("click", (e) => {
       e.stopPropagation();
       void (async () => {
         await this.plugin.vocabulary.updateSrsRating(item.word, "good");
         const updated = this.plugin.vocabulary.getItem(item.word);
-        new Notice(`Отлично! Следующее повторение: ${updated?.nextReviewDate || ""}`);
+        new Notice(tf("vocabview.next_review_at", { date: updated?.nextReviewDate || "" }));
         this.renderList(listContainer);
       })();
     });
 
     const btnEasy = srsBtns.createEl("button", {
       cls: "ch-vocab-srs-btn srs-easy",
-      text: "🔵 Легко",
+      text: t("vocabview.easy"),
     });
     btnEasy.addEventListener("click", (e) => {
       e.stopPropagation();
       void (async () => {
         await this.plugin.vocabulary.updateSrsRating(item.word, "easy");
         const updated = this.plugin.vocabulary.getItem(item.word);
-        new Notice(`Запомнено! Следующее повторение: ${updated?.nextReviewDate || ""}`);
+        new Notice(tf("vocabview.remembered", { date: updated?.nextReviewDate || "" }));
         this.renderList(listContainer);
       })();
     });
@@ -768,13 +768,13 @@ export class ChineseVocabularyView extends ItemView {
     const topBar = historyWrap.createDiv({ cls: "ch-vocab-history-top" });
     topBar.createSpan({
       cls: "ch-vocab-history-subtitle",
-      text: `История недавних просмотров (${items.length})`,
+      text: tf("vocabview.history_title", { count: items.length }),
     });
 
     if (items.length > 0) {
       const clearBtn = topBar.createEl("button", {
         cls: "ch-vocab-history-clear-btn",
-        text: "Очистить всё 🗑️",
+        text: t("vocabview.clear_all"),
       });
       clearBtn.addEventListener("click", () => {
         void (async () => {
@@ -791,11 +791,11 @@ export class ChineseVocabularyView extends ItemView {
       emptyEl.createDiv({ cls: "ch-vocab-empty-icon", text: "🕒" });
       emptyEl.createDiv({
         cls: "ch-vocab-empty-title",
-        text: "История просмотров пуста",
+        text: t("vocabview.history_empty"),
       });
       emptyEl.createDiv({
         cls: "ch-vocab-empty-desc",
-        text: "Наводите курсор на китайские слова или дважды кликайте по ним в заметках — они будут автоматически сохраняться здесь для повторения в конце чтения!",
+        text: t("vocabview.history_empty_desc"),
       });
       return;
     }
@@ -821,9 +821,9 @@ export class ChineseVocabularyView extends ItemView {
     }
 
     const groups: { title: string; list: HistoryItem[] }[] = [];
-    if (todayItems.length > 0) groups.push({ title: "Сегодня", list: todayItems });
-    if (yesterdayItems.length > 0) groups.push({ title: "Вчера", list: yesterdayItems });
-    if (earlierItems.length > 0) groups.push({ title: "Ранее", list: earlierItems });
+    if (todayItems.length > 0) groups.push({ title: t("vocabview.today"), list: todayItems });
+    if (yesterdayItems.length > 0) groups.push({ title: t("vocabview.yesterday"), list: yesterdayItems });
+    if (earlierItems.length > 0) groups.push({ title: t("vocabview.earlier"), list: earlierItems });
 
     for (const group of groups) {
       const groupEl = listEl.createDiv({ cls: "ch-vocab-history-group" });
@@ -890,13 +890,13 @@ export class ChineseVocabularyView extends ItemView {
 
     // Time relative string
     const timeDiff = Date.now() - item.timestamp;
-    let timeStr = "только что";
+    let timeStr = t("vocabview.just_now");
     if (timeDiff >= 86400000) {
-      timeStr = `${Math.floor(timeDiff / 86400000)} д назад`;
+      timeStr = tf("vocabview.days_ago", { count: Math.floor(timeDiff / 86400000) });
     } else if (timeDiff >= 3600000) {
-      timeStr = `${Math.floor(timeDiff / 3600000)} ч назад`;
+      timeStr = tf("vocabview.hours_ago", { count: Math.floor(timeDiff / 3600000) });
     } else if (timeDiff >= 60000) {
-      timeStr = `${Math.floor(timeDiff / 60000)} мин назад`;
+      timeStr = tf("vocabview.minutes_ago", { count: Math.floor(timeDiff / 60000) });
     }
     mainRow.createSpan({ cls: "ch-vocab-history-time", text: timeStr });
 
@@ -913,7 +913,7 @@ export class ChineseVocabularyView extends ItemView {
     const voiceBtn = actions.createEl("button", {
       cls: "ch-vocab-card-btn",
       text: "🔊",
-      attr: { title: "Прослушать озвучку" },
+      attr: { title: t("vocabview.play_audio") },
     });
     voiceBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -924,8 +924,8 @@ export class ChineseVocabularyView extends ItemView {
     const isStarred = this.plugin.vocabulary.hasWord(item.word);
     const starBtn = actions.createEl("button", {
       cls: `ch-vocab-card-btn ${isStarred ? "ch-vocab-btn-starred" : ""}`,
-      text: isStarred ? "⭐ В словарике" : "☆ В словарик",
-      attr: { title: isStarred ? "Удалить из словарика" : "Сохранить в личный словарик" },
+      text: isStarred ? t("vocabview.in_vocab") : t("vocabview.add_vocab"),
+      attr: { title: isStarred ? t("vocabview.delete") : t("vocabview.save_vocab_hint") },
     });
     starBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -943,7 +943,7 @@ export class ChineseVocabularyView extends ItemView {
           length: Array.from(item.word).length,
         };
         const nowStarred = await this.plugin.vocabulary.toggleWord(match);
-        starBtn.setText(nowStarred ? "⭐ В словарике" : "☆ В словарик");
+        starBtn.setText(nowStarred ? t("vocabview.in_vocab") : t("vocabview.add_vocab"));
         starBtn.toggleClass("ch-vocab-btn-starred", nowStarred);
         this.render();
       })();
@@ -952,8 +952,8 @@ export class ChineseVocabularyView extends ItemView {
     // 📝 Note
     const noteBtn = actions.createEl("button", {
       cls: "ch-vocab-card-btn",
-      text: "📝 Заметка",
-      attr: { title: "Создать заметку слова (Zettelkasten)" },
+      text: t("vocabview.note_btn"),
+      attr: { title: t("vocabview.create_note") },
     });
     noteBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -981,7 +981,7 @@ export class ChineseVocabularyView extends ItemView {
     const delBtn = actions.createEl("button", {
       cls: "ch-vocab-card-btn ch-vocab-card-del-btn",
       text: "✕",
-      attr: { title: "Удалить из истории" },
+      attr: { title: t("vocabview.delete_history") },
     });
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();

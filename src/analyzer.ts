@@ -1,5 +1,6 @@
 import { App, Modal } from "obsidian";
 import { getHskLevel, HSK_COLORS } from "./hsk.ts";
+import { t, tf } from "./i18n/index.ts";
 
 export interface TextAnalysisStats {
   totalChars: number;
@@ -14,7 +15,7 @@ export class TextAnalyzerModal extends Modal {
   private text: string;
   private titleText: string;
 
-  constructor(app: App, text: string, titleText: string = "Анализ сложности текста по HSK") {
+  constructor(app: App, text: string, titleText: string = t("analyzer.title")) {
     super(app);
     this.text = text;
     this.titleText = titleText;
@@ -36,19 +37,19 @@ export class TextAnalyzerModal extends Modal {
 
     const card1 = summaryRow.createDiv({ cls: "ch-analyzer-stat-card" });
     card1.createDiv({ cls: "ch-analyzer-stat-val", text: `${stats.chineseChars}` });
-    card1.createDiv({ cls: "ch-analyzer-stat-lbl", text: "Китайских иероглифов" });
+    card1.createDiv({ cls: "ch-analyzer-stat-lbl", text: t("analyzer.chinese_chars") });
 
     const card2 = summaryRow.createDiv({ cls: "ch-analyzer-stat-card" });
     card2.createDiv({ cls: "ch-analyzer-stat-val", text: stats.estimatedLevel });
-    card2.createDiv({ cls: "ch-analyzer-stat-lbl", text: "Ориентировочный уровень" });
+    card2.createDiv({ cls: "ch-analyzer-stat-lbl", text: t("analyzer.estimated_level") });
 
     const card3 = summaryRow.createDiv({ cls: "ch-analyzer-stat-card" });
     card3.createDiv({ cls: "ch-analyzer-stat-val", text: `${stats.uniqueWords}` });
-    card3.createDiv({ cls: "ch-analyzer-stat-lbl", text: "Уникальных слов" });
+    card3.createDiv({ cls: "ch-analyzer-stat-lbl", text: t("analyzer.unique_words") });
 
     // HSK Breakdown Progress Bars
     const breakdownSection = contentEl.createDiv({ cls: "ch-analyzer-breakdown" });
-    breakdownSection.createEl("h4", { text: "Распределение словарного запаса (HSK 1 - 6)" });
+    breakdownSection.createEl("h4", { text: t("analyzer.distribution") });
 
     const totalWordsEvaluated = Math.max(
       1,
@@ -63,7 +64,7 @@ export class TextAnalyzerModal extends Modal {
       const barRow = breakdownSection.createDiv({ cls: "ch-analyzer-bar-row" });
       const labelCol = barRow.createDiv({ cls: "ch-analyzer-bar-label" });
       labelCol.createSpan({ cls: "ch-analyzer-lvl-badge", text: `HSK ${lvl}` });
-      labelCol.createSpan({ text: `${count} слов (${pct}%)` });
+      labelCol.createSpan({ text: tf("analyzer.words_count", { count, pct }) });
 
       const track = barRow.createDiv({ cls: "ch-analyzer-bar-track" });
       const fill = track.createDiv({ cls: "ch-analyzer-bar-fill" });
@@ -77,8 +78,8 @@ export class TextAnalyzerModal extends Modal {
     const nonHskPct = Math.round((stats.nonHskCount / totalWordsEvaluated) * 100);
     const nonHskRow = breakdownSection.createDiv({ cls: "ch-analyzer-bar-row" });
     const nonHskLabel = nonHskRow.createDiv({ cls: "ch-analyzer-bar-label" });
-    nonHskLabel.createSpan({ cls: "ch-analyzer-lvl-badge non-hsk", text: "Выше HSK 6" });
-    nonHskLabel.createSpan({ text: `${stats.nonHskCount} слов (${nonHskPct}%)` });
+    nonHskLabel.createSpan({ cls: "ch-analyzer-lvl-badge non-hsk", text: t("analyzer.above_hsk6") });
+    nonHskLabel.createSpan({ text: tf("analyzer.words_count", { count: stats.nonHskCount, pct: nonHskPct }) });
 
     const nonHskTrack = nonHskRow.createDiv({ cls: "ch-analyzer-bar-track" });
     const nonHskFill = nonHskTrack.createDiv({ cls: "ch-analyzer-bar-fill non-hsk" });
@@ -89,7 +90,7 @@ export class TextAnalyzerModal extends Modal {
     // Footer with recommendations
     const adviceBox = contentEl.createDiv({ cls: "ch-analyzer-advice" });
     adviceBox.createEl("p", {
-      text: `💡 Рекомендация: Текст больше всего подходит для изучающих с уровнем ${stats.estimatedLevel}. Незнакомые слова вы можете сразу смотреть двойным кликом или наведением в Режиме быстрого чтения!`,
+      text: tf("analyzer.recommendation", { level: stats.estimatedLevel }),
     });
   }
 
@@ -136,17 +137,17 @@ export class TextAnalyzerModal extends Modal {
     }
 
     // Estimate CEFR level
-    let estimatedLevel = "HSK 1 (Начинающий / A1)";
+    let estimatedLevel = t("analyzer.hsk1");
     if (hskCounts[6] > 10 || nonHskCount > 30) {
-      estimatedLevel = "HSK 6 (Свободный / C2)";
+      estimatedLevel = t("analyzer.hsk6");
     } else if (hskCounts[5] > 10) {
-      estimatedLevel = "HSK 5 (Продвинутый / C1)";
+      estimatedLevel = t("analyzer.hsk5");
     } else if (hskCounts[4] > 10) {
-      estimatedLevel = "HSK 4 (Выше среднего / B2)";
+      estimatedLevel = t("analyzer.hsk4");
     } else if (hskCounts[3] > 10) {
-      estimatedLevel = "HSK 3 (Средний / B1)";
+      estimatedLevel = t("analyzer.hsk3");
     } else if (hskCounts[2] > 10) {
-      estimatedLevel = "HSK 2 (Базовый / A2)";
+      estimatedLevel = t("analyzer.hsk2");
     }
 
     return {

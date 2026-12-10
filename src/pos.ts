@@ -298,7 +298,7 @@ export function inferPartsOfSpeech(word: string, definitions: string[]): PartOfS
  * Returns formatted localized badge text for parts of speech
  * e.g. "[глаг. / сущ.]" in Russian, or "[v. / n.]" in English
  */
-export function formatPosBadge(posList: PartOfSpeech[], lang: "ru" | "en" = "ru"): string {
+export function formatPosBadge(posList: PartOfSpeech[], lang: "ru" | "en" = "en"): string {
   if (!posList || posList.length === 0) return "";
   const labels = posList.map((pos) => POS_METADATA[pos]?.[lang] || pos);
   return `[${labels.join(" / ")}]`;
@@ -360,7 +360,7 @@ export function groupDefinitionsByPos(
   rawDefs: string[],
   word: string,
   allCedictDefs: string[],
-  language: string = "ru",
+  language: string = "en",
   maxCount: number = 6
 ): PosDefinitionGroup[] {
   if (!rawDefs || rawDefs.length === 0) {
@@ -368,11 +368,11 @@ export function groupDefinitionsByPos(
       pos: "other",
       posLabel: "",
       posClass: "ch-pos-tag-other",
-      items: ["Нет перевода / No definition"],
+      items: [t("ui.no_definition")],
     }];
   }
 
-  const isRu = language !== "en";
+  const isRu = language === "ru";
   const wordPosList = inferPartsOfSpeech(word, allCedictDefs);
 
   // If word has no multi-POS or only 1 detected POS

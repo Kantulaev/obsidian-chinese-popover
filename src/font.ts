@@ -3,6 +3,8 @@
  * Supports official HSK Exam font (KaiTi / 楷体), SongTi, HeiTi, FangSong, and Custom fonts.
  */
 
+import { t } from "./i18n/index.ts";
+
 export type ChineseFontPreset =
   | "default"
   | "kaiti"     // HSK Exam & Standard Textbook Font (楷体)
@@ -14,25 +16,33 @@ export type ChineseFontPreset =
 
 export type ChineseFontScope = "popover_and_sidebar" | "entire_editor";
 
-export const CHINESE_FONT_SHORT_LABELS: Record<ChineseFontPreset, string> = {
-  default: "Обычный",
-  kaiti: "楷体 KaiTi",
-  songti: "宋体 SongTi",
-  heiti: "黑体 HeiTi",
-  fangsong: "仿宋 FangSong",
-  wenkai: "文楷 WenKai",
-  custom: "Свой шрифт",
-};
+/**
+ * Short labels for the compact Reader Mode font picker.
+ * Built on demand so the active UI language is respected.
+ */
+export function getChineseFontShortLabels(): Record<ChineseFontPreset, string> {
+  return {
+    default: t("font.default_short"),
+    kaiti: "楷体 KaiTi",
+    songti: "宋体 SongTi",
+    heiti: "黑体 HeiTi",
+    fangsong: "仿宋 FangSong",
+    wenkai: "文楷 WenKai",
+    custom: t("font.custom_short"),
+  };
+}
 
-export const CHINESE_FONT_MENU_ITEMS: Array<{ id: ChineseFontPreset; label: string }> = [
-  { id: "default", label: "По умолчанию (шрифт темы)" },
-  { id: "kaiti", label: "KaiTi (楷体) — Экзамен HSK" },
-  { id: "songti", label: "SongTi (宋体) — Классический" },
-  { id: "heiti", label: "HeiTi (黑体) — Без засечек" },
-  { id: "fangsong", label: "FangSong (仿宋) — Учебный" },
-  { id: "wenkai", label: "LXGW WenKai (霞鹜文楷)" },
-  { id: "custom", label: "Свой шрифт" },
-];
+export function getChineseFontMenuItems(): Array<{ id: ChineseFontPreset; label: string }> {
+  return [
+    { id: "default", label: t("font.default_menu") },
+    { id: "kaiti", label: t("font.kaiti") },
+    { id: "songti", label: t("font.songti") },
+    { id: "heiti", label: t("font.heiti") },
+    { id: "fangsong", label: t("font.fangsong") },
+    { id: "wenkai", label: t("font.wenkai") },
+    { id: "custom", label: t("font.custom_menu") },
+  ];
+}
 
 export const CHINESE_FONT_STACKS: Record<ChineseFontPreset, string> = {
   default: "inherit",

@@ -2,6 +2,7 @@ import { Notice, TFile } from "obsidian";
 import type ChineseHoverDictPlugin from "./main.ts";
 import type { MatchResult } from "./dictionary.ts";
 import { formatPinyin } from "./pinyin.ts";
+import { t, tf } from "./i18n/index.ts";
 
 export interface VocabularyItem {
   id: string;
@@ -122,7 +123,7 @@ export class VocabularyManager {
       traditional: trads || undefined,
       pinyin: pinyinAccented,
       jyutping: jyutping,
-      definitions: defs.length > 0 ? defs : ["No definition"],
+      definitions: defs.length > 0 ? defs : [t("ui.no_definition")],
       contextSentence: cleanContext || undefined,
       dateAdded: Date.now(),
       dateString: dateString,
@@ -138,7 +139,7 @@ export class VocabularyManager {
     await this.persist();
     await this.syncToMarkdown();
 
-    new Notice(`⭐ Добавлено в словарик: ${match.word} (${pinyinAccented})`, 3000);
+    new Notice(tf("ui.vocab_added", { word: match.word, pinyin: pinyinAccented }), 3000);
     return newItem;
   }
 
@@ -149,7 +150,7 @@ export class VocabularyManager {
     if (this.items.length !== initialLen) {
       await this.persist();
       await this.syncToMarkdown();
-      new Notice(`Удалено из словарика: ${word}`, 2500);
+      new Notice(tf("ui.vocab_removed", { word }), 2500);
       return true;
     }
     return false;
@@ -235,10 +236,13 @@ export class VocabularyManager {
     const filePath = this.plugin.settings.vocabularyFilePath || "Chinese Vocabulary.md";
     const adapter = this.plugin.app.vault.adapter;
 
-    let content = "# 🏮 Китайский словарик / Chinese Personal Vocabulary\n\n";
-    content += "> Карточки и слова сохранены плагином **Chinese Popover Dictionary**.\n";
-    content += `> Всего слов: **${this.items.length}** • Последнее обновление: **${new Date().toLocaleDateString()}**\n\n`;
-    content += "| Иероглифы | Фонетика | Перевод | Контекст и дата |\n";
+    let content = t("ui.vocab_md_title");
+    content += t("ui.vocab_md_desc");
+    content += tf("ui.vocab_md_meta", {
+      count: this.items.length,
+      date: new Date().toLocaleDateString(),
+    });
+    content += t("ui.vocab_md_headers");
     content += "| :--- | :--- | :--- | :--- |\n";
 
     for (const item of this.items) {
@@ -297,7 +301,8 @@ export class VocabularyManager {
           !trimmed.startsWith("|") ||
           trimmed.includes(":---") ||
           trimmed.toLowerCase().includes("| word |") ||
-          trimmed.toLowerCase().includes("| иероглифы |")
+          trimmed.toLowerCase().includes("| иероглифы |") ||
+          trimmed.toLowerCase().includes("| hanzi |")
         ) {
           continue;
         }
@@ -344,7 +349,7 @@ export class VocabularyManager {
               traditional: trad || undefined,
               pinyin,
               jyutping,
-              definitions: defs.length > 0 ? defs : ["No definition"],
+              definitions: defs.length > 0 ? defs : [t("ui.no_definition")],
               contextSentence: ctx || undefined,
               dateAdded: isNaN(parsedDate) ? Date.now() : parsedDate,
               dateString: date || getLocalDateString(),
@@ -369,7 +374,7 @@ export class VocabularyManager {
               traditional: trad || undefined,
               pinyin,
               jyutping,
-              definitions: defs.length > 0 ? defs : ["No definition"],
+              definitions: defs.length > 0 ? defs : [t("ui.no_definition")],
               contextSentence: ctx || undefined,
               dateAdded: isNaN(parsedDate) ? Date.now() : parsedDate,
               dateString: date || getLocalDateString(),
